@@ -4,8 +4,8 @@ jobs:
   python:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with: { python-version: "3.13" }
       - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
       - run: pip install -r requirements.txt && pip install --no-deps -e .
@@ -13,10 +13,20 @@ jobs:
       - run: pytest -m "not network and not slow"
   web:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: web } }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13" }
+      # the static build needs exported JSON; generate the small fictional fixture dataset (no torch needed)
+      - run: pip install numpy==2.2.6 pandas==2.3.3 pyarrow==23.0.1 duckdb==2.0.0 PyYAML==6.0.3 && pip install --no-deps -e .
+      - run: python scripts/make_fixtures.py --n 500 --export --copy-to-web
+      - uses: actions/setup-node@v5
         with: { node-version: "24" }
-      - run: npm ci || npm install
-      - run: NEXT_PUBLIC_DATA_MODE=static npm run build
+      - run: npm ci
+        working-directory: web
+      - run: npm run typecheck
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - run: STATIC_PATENT_PAGES=50 npm run build:static
+        working-directory: web
