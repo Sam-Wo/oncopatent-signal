@@ -1,0 +1,173 @@
+"""Ingestion: oncology filter, flattening, family dedup, claim parsing, citation edges, config."""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from oncopatent.config import load_config
+from oncopatent.ingest.families import (
+    build_families,
+    build_family_citations,
+    flatten_publications,
+    independent_claims,
+    split_claims,
+)
+from oncopatent.ingest.filters import OncologyFilter, bigquery_where_clause, cpc_matches
+
+CFG = load_config(use_env=False)
+FILT = OncologyFilter.from_config(CFG)
+
+
+# ----------------------------------------------------------------------------- CPC / filter
+@pytest.mark.parametrize(
+    "codes,expected",
+    [
+        (["A61P35/00"], ["A61P35"]),
+        (["A61P35/02", "C07K16/3015"], ["A61P35", "C07K16/30"]),
+        (["C07K16/32"], ["C07K16/32"]),
+        (["A61K47/6803"], ["A61K47/68"]),
+        (["A61K47/60"], []),  # sibling of the conjugate group
+        (["C07K16/28"], []),
+        (["A61P3/00"], []),  # must not match A61P35 by naive prefix
+    ],
+)
+def test_cpc_matches(codes, expected):
+    assert cpc_matches(codes, CFG["ingest"]["cpc_prefixes"]) == expected
+
+
+def test_filter_strong_cpc_is_oncology_even_without_keywords():
+    f = FILT.flags(["A61P35/00"], "Novel compounds", "Compounds of formula I.")
+    assert f["is_oncology"] and f["cpc_hit"] and not f["keyword_hit"]
+
+
+def test_filter_tnf_conjugate_rejected():
+    f = FILT.flags(["A61K47/6845", "A61P29/00"],
+                   "Anti-tumor necrosis factor alpha antibody-drug conjugates",
+                   "Conjugates binding tumor necrosis factor alpha for rheumatoid arthritis.")
+    assert f["cpc_hit"] and f["keyword_hit"] and f["negative_hit"]
+    assert not f["is_oncology"]
+
+
+def test_filter_keyword_only_misclassified_oncology_kept():
+    f = FILT.flags(["C07D401/14"], "KRAS G12C inhibitors", "Useful for treating non-small cell lung cancer.")
+    assert f["is_oncology"] and not f["cpc_hit"]
+
+
+def test_filter_tnf_with_real_oncology_keyword_kept():
+    f = FILT.flags(["C07D401/14"], "TNF modulators", "Inhibitors of tumor necrosis factor for treating lymphoma.")
+    assert f["is_oncology"]
+
+
+def test_bigquery_where_clause_mentions_all_prefixes():
+    sql = bigquery_where_clause(CFG["ingest"]["cpc_prefixes"], ["cancer", "tumor"])
+    for p in CFG["ingest"]["cpc_prefixes"]:
+        assert f"'{p}'" in sql
+    assert "REGEXP_CONTAINS" in sql and "language = 'en'" in sql
+
+
+# ----------------------------------------------------------------------------- claims
+CLAIMS = """1. An antibody-drug conjugate comprising an anti-HER2 antibody and DXd.
+2. The conjugate of claim 1, wherein the linker is GGFG.
+3. A method of treating breast cancer comprising administering the conjugate of claim 1.
+4. A pharmaceutical composition comprising the conjugate of any one of the preceding claims.
+5. A method of treating gastric cancer, comprising administering an anti-HER2 conjugate."""
+
+
+def test_split_and_independent_claims():
+    parts = split_claims(CLAIMS)
+    assert len(parts) == 5
+    ind = independent_claims(CLAIMS)
+    assert ind[0].startswith("An antibody-drug conjugate")
+    assert any(c.startswith("A method of treating gastric") for c in ind)
+    assert not any("of claim 1" in c for c in ind)
+    assert len(ind) == 2
+
+
+def test_split_claims_handles_empty():
+    assert split_claims(None) == [] and independent_claims("") == []
+
+
+# ----------------------------------------------------------------------------- flatten + families
+def _row(pub, fam, cc, date, title="Anti-HER2 ADC for cancer", lang="en", claims=CLAIMS, cites=(), cpc=("A61P35/00",),
+         assignee="ACME THERAPEUTICS INC", abstract="Treats breast cancer."):
+    loc = lambda t: [{"text": t, "language": lang}] if t else []  # noqa: E731
+    return {
+        "publication_number": pub, "application_number": pub + "-app", "country_code": cc, "kind_code": "A1",
+        "family_id": fam, "publication_date": date, "filing_date": 20190101, "priority_date": 20180315,
+        "title_localized": loc(title), "abstract_localized": loc(abstract),
+        "claims_localized": loc(claims) if lang == "en" else [], "description_localized": [],
+        "assignee_harmonized": [{"name": assignee, "country_code": "US"}],
+        "inventor_harmonized": [{"name": "DOE JANE", "country_code": "US"}],
+        "cpc": [{"code": c, "inventive": i == 0, "first": i == 0} for i, c in enumerate(cpc)],
+        "citation": [{"publication_number": c, "type": "", "category": "X", "filing_date": 0} for c in cites],
+    }
+
+
+@pytest.fixture()
+def raw():
+    return pd.DataFrame([
+        _row("US-1-A1", "F1", "US", 20190915),
+        _row("WO-1-A1", "F1", "WO", 20190910),
+        _row("CN-1-A", "F1", "CN", 20200101, lang="zh"),
+        _row("US-2-A1", "F2", "US", 20210101, cites=("US-1-A1", "CN-1-A", "XX-OUT")),
+        _row("EP-2-A1", "F2", "EP", 20210301, cites=("WO-1-A1",)),
+        _row("US-3-A1", "F3", "US", 20210101, title="TNF inhibitors", cpc=("A61P29/00",),
+             abstract="Inhibitors of tumor necrosis factor for psoriasis."),  # not oncology
+    ])
+
+
+def test_flatten_and_families(raw):
+    pubs = flatten_publications(raw, FILT)
+    assert len(pubs) == 6
+    assert pubs.loc[pubs.publication_number == "CN-1-A", "title"].isna().all()  # non-English text dropped
+    fams = build_families(pubs, CFG["ingest"]["english_preference"])
+    assert set(fams.family_id) == {"F1", "F2"}  # F3 filtered out
+    f1 = fams.set_index("family_id").loc["F1"]
+    assert f1.rep_publication_number == "WO-1-A1"  # WO preferred
+    assert f1.n_publications == 3 and f1.n_jurisdictions == 3
+    assert f1.priority_date == pd.Timestamp("2018-03-15")
+    assert f1.n_claims == 5 and f1.n_independent_claims == 2
+    assert f1.assignee_primary == "ACME THERAPEUTICS INC"
+
+
+def test_family_citations_dedup_and_dates(raw):
+    pubs = flatten_publications(raw, FILT)
+    fams = build_families(pubs, CFG["ingest"]["english_preference"])
+    e = build_family_citations(pubs, fams)
+    assert len(e) == 1  # F2 -> F1 cited three times via different pubs; out-of-set dropped
+    r = e.iloc[0]
+    assert (r.citing_family_id, r.cited_family_id) == ("F2", "F1")
+    assert r.citation_date == pd.Timestamp("2021-01-01")  # earliest carrying publication
+
+
+# ----------------------------------------------------------------------------- config
+def test_config_overrides_and_paths(monkeypatch):
+    monkeypatch.setenv("ONCO__LABELS__WINDOW_YEARS", "10")
+    c = load_config(overrides=["project.dataset=real"])
+    assert c.labels.window_years == 10
+    assert c.paths.labels().name == "labels_w10.parquet"
+    assert c.paths.data.name == "real" and not c.is_synthetic
+    c7 = load_config(["labels.window_years=7"], use_env=False)
+    assert c7.paths.labels().name == "labels_w7.parquet"
+
+
+# ----------------------------------------------------------------------------- synthetic world
+@pytest.mark.slow
+def test_synthetic_world_small(tmp_path):
+    from oncopatent.ingest.synthetic import World
+
+    cfg = load_config(overrides={"synthetic.n_families": 400, "paths.data_root": str(tmp_path)}, use_env=False)
+    w = World(cfg)
+    w.build()
+    out = w.write(cfg.paths.ensure())
+    assert out["n_families"] > 350 and out["n_trials"] > 0 and out["n_truth_links"] > 0
+    pubs = pd.read_parquet(cfg.paths.raw_publications)
+    # every publication visible as of the as_of date, synthetic numbers carry an S
+    assert (pubs.publication_date <= int(cfg.as_of.strftime("%Y%m%d"))).all()
+    assert pubs.publication_number.str.contains("S").all()
+    truth = pd.read_parquet(cfg.paths.synthetic_dir / "truth_links.parquet")
+    tf = pd.read_parquet(cfg.paths.synthetic_dir / "truth_families.parquet").set_index("family_id")
+    # truth links never precede the family's priority date
+    pr = tf.loc[truth.family_id, "priority_date"].to_numpy()
+    assert (truth.record_date.to_numpy() > pr).all()

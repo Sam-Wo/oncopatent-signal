@@ -1,0 +1,138 @@
+alias,entity_id,entity_name,relation,since_year,note
+Daiichi Sankyo Co Ltd,daiichi_sankyo,Daiichi Sankyo,self,,assignee string on Google Patents (US9808537B2; US10227417B2)
+DAIICHI SANKYO CO LTD,daiichi_sankyo,Daiichi Sankyo,self,,upper-case harmonized variant
+"Daiichi Sankyo Company, Limited",daiichi_sankyo,Daiichi Sankyo,self,,name as printed on patent front pages
+"Daiichi Sankyo Co., Ltd.",daiichi_sankyo,Daiichi Sankyo,self,,ClinicalTrials.gov lead sponsor (NCT02564900)
+Daiichi Sankyo,daiichi_sankyo,Daiichi Sankyo,self,,ClinicalTrials.gov lead sponsor (NCT03248492)
+"Daiichi Sankyo, Inc.",daiichi_sankyo,Daiichi Sankyo,subsidiary,,US operating subsidiary
+"Daiichi Sankyo Taiwan Ltd., a Daiichi Sankyo Company",daiichi_sankyo,Daiichi Sankyo,subsidiary,,ClinicalTrials.gov sponsor (NCT03368196)
+Daiichi Sankyo Co Ltd,astrazeneca,AstraZeneca,licensee,2019,"program-specific: Daiichi Sankyo licensed co-development/co-commercialisation of DS-8201 (2019) and DS-1062 (2020) to AZ; direction fixed (licensor in alias, licensee in entity_id)"
+Sapporo Medical University,sapporo_medical_university,Sapporo Medical University,self,,academic co-assignee of anti-TROP2 ADC patent US10227417B2 (developed by Daiichi Sankyo)
+AstraZeneca AB,astrazeneca,AstraZeneca,self,,assignee (US8946235B2)
+ASTRAZENECA AB,astrazeneca,AstraZeneca,self,,upper-case variant
+AstraZeneca UK Ltd,astrazeneca,AstraZeneca,self,,current co-assignee shown on Google Patents (US8946235B2)
+AstraZeneca PLC,astrazeneca,AstraZeneca,self,,parent; SEC 20-F filer (CIK 901832)
+ASTRAZENECA PLC,astrazeneca,AstraZeneca,self,,EDGAR display name
+AstraZeneca,astrazeneca,AstraZeneca,self,,ClinicalTrials.gov lead sponsor
+Agensys Inc,astellas,Astellas Pharma,acquired,2007,assignee of enfortumab vedotin patent US8637642B2; Agensys acquired by Astellas (Dec 2007); now an Astellas subsidiary
+"Agensys, Inc.",astellas,Astellas Pharma,acquired,2007,ClinicalTrials.gov sponsor/collaborator (NCT01672775; NCT01409135)
+AGENSYS INC,astellas,Astellas Pharma,acquired,2007,upper-case variant
+Astellas Pharma Inc,astellas,Astellas Pharma,self,,ClinicalTrials.gov lead sponsor (NCT01409135)
+"Astellas Pharma Global Development, Inc.",astellas,Astellas Pharma,subsidiary,,ClinicalTrials.gov lead sponsor (NCT02091999)
+"Astellas Pharma China, Inc.",astellas,Astellas Pharma,subsidiary,,ClinicalTrials.gov lead sponsor (NCT04995419)
+Seattle Genetics Inc,pfizer,Pfizer,acquired,2023,co-assignee of US8637642B2; Seattle Genetics renamed Seagen (2020); Seagen acquired by Pfizer (Dec 2023)
+"Seattle Genetics, Inc.",pfizer,Pfizer,acquired,2023,name variant
+SEATTLE GENETICS INC /WA,pfizer,Pfizer,acquired,2023,EDGAR display name (CIK 1060736)
+Seagen Inc,pfizer,Pfizer,acquired,2023,current assignee string on Google Patents; former Seattle Genetics
+Seagen Inc.,pfizer,Pfizer,acquired,2023,ClinicalTrials.gov sponsor/collaborator
+"Seagen, a wholly owned subsidiary of Pfizer",pfizer,Pfizer,acquired,2023,ClinicalTrials.gov collaborator (NCT05014139)
+Seattle Genetics Inc,astellas,Astellas Pharma,licensee,2007,program-specific: enfortumab vedotin is co-developed by Astellas and Seattle Genetics/Seagen (Agensys ADC collaboration; SGEN 10-K FY2011)
+Array Biopharma Inc,pfizer,Pfizer,acquired,2019,assignee of selpercatinib/tucatinib patents and co-assignee of adagrasib patent; Array acquired by Pfizer (Jul 2019). Tucatinib (ARRY-380/ONT-380) was licensed to Oncothyreon in May 2013 (Oncothyreon FY2013 10-K) -> Cascadian -> Seattle Genetics 2018 -> Pfizer 2023 so it also ends at pfizer
+Array BioPharma Inc.,pfizer,Pfizer,acquired,2019,name variant
+ARRAY BIOPHARMA INC,pfizer,Pfizer,acquired,2019,EDGAR display name (CIK 1100412)
+Array BioPharma,pfizer,Pfizer,acquired,2019,ClinicalTrials.gov collaborator (NCT00650572)
+Array Biopharma Inc,lilly,Eli Lilly,licensee,2013,program-specific: LOXO-292/selpercatinib from Array-Loxo Drug Discovery Collaboration Agreement (3 Jul 2013; Loxo FY2016 10-K); Loxo acquired by Lilly 2019
+Array Biopharma Inc,bms,Bristol Myers Squibb,licensee,2017,program-specific: KRAS G12C (MRTX849) jointly discovered with Mirati; Mirati holds exclusive commercialisation licence (Mirati 8-K Nov 2017; start year of collaboration not verified); Mirati acquired by BMS 2024
+Oncothyreon Inc.,pfizer,Pfizer,acquired,2018,former name of Cascadian Therapeutics (EDGAR CIK 1412067)
+"Cascadian Therapeutics, Inc.",pfizer,Pfizer,acquired,2018,acquired by Seattle Genetics 9 Mar 2018 (SGEN 8-K); Seagen acquired by Pfizer 2023
+Immunomedics Inc,gilead,Gilead Sciences,acquired,2020,assignee of sacituzumab/labetuzumab govitecan platform patent US7999083B2; acquired by Gilead (Oct 2020)
+"Immunomedics, Inc.",gilead,Gilead Sciences,acquired,2020,name variant
+IMMUNOMEDICS INC,gilead,Gilead Sciences,acquired,2020,EDGAR display name (CIK 722830)
+Gilead Sciences,gilead,Gilead Sciences,self,,ClinicalTrials.gov sponsor (inherited Immunomedics trials e.g. NCT01631552)
+"Gilead Sciences, Inc.",gilead,Gilead Sciences,self,,name variant
+"Kite, A Gilead Company",gilead,Gilead Sciences,acquired,2017,ClinicalTrials.gov sponsor (NCT02348216); Kite acquired by Gilead (Oct 2017)
+Kite Pharma Inc,gilead,Gilead Sciences,acquired,2017,patent assignee variant
+Immunogen Inc,abbvie,AbbVie,acquired,2024,assignee of mirvetuximab patent US8557966B2; ImmunoGen acquired by AbbVie (Feb 2024)
+"ImmunoGen, Inc.",abbvie,AbbVie,acquired,2024,ClinicalTrials.gov sponsor (NCT01609556)
+IMMUNOGEN INC,abbvie,AbbVie,acquired,2024,EDGAR display name (CIK 855654)
+AbbVie,abbvie,AbbVie,self,,ClinicalTrials.gov sponsor (NCT04209855; NCT02674568)
+Amgen Inc,amgen,Amgen,self,,assignee (US10519146B2)
+Amgen,amgen,Amgen,self,,ClinicalTrials.gov lead sponsor
+AMGEN INC,amgen,Amgen,self,,EDGAR display name (CIK 318154)
+Amgen Research Munich GmbH,amgen,Amgen,subsidiary,,ex-Micromet (BiTE platform) - co-assignee on DLL3/CD70 x CD3 BiTE patents
+Mirati Therapeutics Inc,bms,Bristol Myers Squibb,acquired,2024,co-assignee of adagrasib patent US10689377B2; Mirati acquired by BMS (Jan 2024)
+"Mirati Therapeutics, Inc.",bms,Bristol Myers Squibb,acquired,2024,EDGAR display name (CIK 1576263)
+Mirati Therapeutics Inc.,bms,Bristol Myers Squibb,acquired,2024,ClinicalTrials.gov sponsor (NCT03785249)
+Medarex LLC,bms,Bristol Myers Squibb,acquired,2009,co-assignee of nivolumab patent US8008449B2; Medarex acquired by BMS (Sep 2009)
+"Medarex, Inc.",bms,Bristol Myers Squibb,acquired,2009,pre-acquisition name; ClinicalTrials.gov collaborator (NCT01024231)
+Medarex,bms,Bristol Myers Squibb,acquired,2009,ClinicalTrials.gov collaborator variant
+ER Squibb and Sons LLC,bms,Bristol Myers Squibb,subsidiary,,current assignee of US8008449B2 on Google Patents (BMS subsidiary that holds Medarex IP)
+"E. R. Squibb & Sons, L.L.C.",bms,Bristol Myers Squibb,subsidiary,,name variant
+Bristol-Myers Squibb,bms,Bristol Myers Squibb,self,,ClinicalTrials.gov lead sponsor
+Bristol-Myers Squibb Company,bms,Bristol Myers Squibb,self,,patent assignee variant
+Celgene,bms,Bristol Myers Squibb,acquired,2019,ClinicalTrials.gov sponsor (NCT02658929); Celgene acquired by BMS (Nov 2019)
+Celgene Corporation,bms,Bristol Myers Squibb,acquired,2019,patent assignee variant
+"Juno Therapeutics, Inc.",bms,Bristol Myers Squibb,acquired,2018,Juno acquired by Celgene (Mar 2018); Celgene acquired by BMS (Nov 2019)
+"Turning Point Therapeutics, Inc.",bms,Bristol Myers Squibb,acquired,2022,EDGAR filer (CIK 1595893); acquired by BMS (Aug 2022) - competitor of Array/Lilly RET program
+Ono Pharmaceutical Co Ltd,ono,Ono Pharmaceutical,self,,co-assignee of nivolumab patent US8008449B2
+"Ono Pharmaceutical Co., Ltd.",ono,Ono Pharmaceutical,self,,ClinicalTrials.gov sponsor/collaborator (NCT00836888)
+Ono Pharma USA Inc,ono,Ono Pharmaceutical,subsidiary,,ClinicalTrials.gov collaborator (NCT01024231)
+MSD Oss BV,merck_msd,Merck & Co. (MSD),subsidiary,,assignee of pembrolizumab patent US8354509B2; former N.V. Organon (Oss) -> Schering-Plough (2007) -> Merck (2009 merger)
+MSD Oss B.V.,merck_msd,Merck & Co. (MSD),subsidiary,,name variant
+Merck Sharp & Dohme BV,merck_msd,Merck & Co. (MSD),subsidiary,,current assignee on Google Patents (US8354509B2)
+Merck Sharp & Dohme B.V.,merck_msd,Merck & Co. (MSD),subsidiary,,name variant
+N.V. Organon,merck_msd,Merck & Co. (MSD),acquired,2009,Organon BioSciences acquired by Schering-Plough (Nov 2007); Schering-Plough merged into Merck (Nov 2009)
+Organon,merck_msd,Merck & Co. (MSD),acquired,2009,historical assignee name; N.V. Organon (Oss) is distinct from Organon & Co. spun off by Merck in 2021
+Schering Corporation,merck_msd,Merck & Co. (MSD),acquired,2009,Schering-Plough subsidiary; merged with Merck Nov 2009
+Schering-Plough,merck_msd,Merck & Co. (MSD),acquired,2009,merged with Merck Nov 2009
+Merck Sharp & Dohme LLC,merck_msd,Merck & Co. (MSD),self,,ClinicalTrials.gov lead sponsor (KEYNOTE trials)
+Merck Sharp & Dohme Corp.,merck_msd,Merck & Co. (MSD),self,,former legal name of the US entity
+"Merck & Co., Inc.",merck_msd,Merck & Co. (MSD),self,,parent; SEC filer (CIK 310158)
+Peloton Therapeutics Inc,merck_msd,Merck & Co. (MSD),acquired,2019,assignee of belzutifan patent US9908845B2; acquired by Merck (Jul 2019; Merck FY2019 10-K)
+"Peloton Therapeutics, Inc.",merck_msd,Merck & Co. (MSD),acquired,2019,EDGAR S-1 filer (CIK 1525145)
+"Peloton Therapeutics, Inc., a subsidiary of Merck & Co., Inc. (Rahway, New Jersey USA)",merck_msd,Merck & Co. (MSD),acquired,2019,ClinicalTrials.gov sponsor string (NCT02974738)
+Janssen Biotech Inc,jnj,Johnson & Johnson,subsidiary,,assignee of amivantamab patent US9593164B2
+"Janssen Biotech, Inc.",jnj,Johnson & Johnson,subsidiary,,name variant
+Janssen Pharmaceutica NV,jnj,Johnson & Johnson,subsidiary,,assignee (e.g. US10072088B2)
+"Janssen Research & Development, LLC",jnj,Johnson & Johnson,subsidiary,,ClinicalTrials.gov lead sponsor
+Janssen Pharmaceutical K.K.,jnj,Johnson & Johnson,subsidiary,,ClinicalTrials.gov sponsor (Japan)
+Centocor Ortho Biotech Inc.,jnj,Johnson & Johnson,former_name,,former name of Janssen Biotech
+Johnson & Johnson,jnj,Johnson & Johnson,self,,parent
+Legend Biotech USA Inc,legend,Legend Biotech,self,,assignee of cilta-cel patent US10934363B2
+Legend Biotech Corp,legend,Legend Biotech,self,,EDGAR F-1/20-F filer (CIK 1801198)
+Nanjing Legend Biotech Co.,legend,Legend Biotech,subsidiary,,ClinicalTrials.gov sponsor (NCT03090659)
+"Nanjing Legend Biotech Co., Ltd.",legend,Legend Biotech,subsidiary,,patent assignee variant
+Legend Biotech USA Inc,jnj,Johnson & Johnson,licensee,2017,program-specific: collaboration and licence agreement with Janssen for LCAR-B38M/JNJ-4528 (Dec 2017; Legend F-1)
+University of Pennsylvania,upenn,University of Pennsylvania,self,,assignee of CTL019 patent US8911993B2; ClinicalTrials.gov sponsor
+The Trustees of the University of Pennsylvania,upenn,University of Pennsylvania,self,,name as printed on patents
+University of Pennsylvania,novartis,Novartis,licensee,2012,program-specific: CTL019 'licensed from University of Pennsylvania' (Novartis 20-F filed Jan 2013: project entered 2012)
+Novartis AG,novartis,Novartis,self,,current co-assignee on US10398791B2; SEC 20-F filer (CIK 1114448)
+NOVARTIS AG,novartis,Novartis,self,,EDGAR display name
+Novartis Pharmaceuticals,novartis,Novartis,self,,ClinicalTrials.gov lead sponsor
+Novartis Pharmaceuticals Corporation,novartis,Novartis,subsidiary,,US subsidiary
+Endocyte,novartis,Novartis,acquired,2018,ClinicalTrials.gov sponsor (NCT03042312); acquisition completed 21 Dec 2018
+ENDOCYTE INC,novartis,Novartis,acquired,2018,EDGAR display name (CIK 1235007)
+"Endocyte, Inc.",novartis,Novartis,acquired,2018,name variant
+Advanced Accelerator Applications,novartis,Novartis,acquired,2018,ClinicalTrials.gov sponsor (NCT01578239); acquired by Novartis (Jan 2018)
+German Cancer Research Center,dkfz,Deutsches Krebsforschungszentrum (DKFZ),self,,co-assignee of PSMA-617 patent US10398791B2 (Google Patents English name)
+Deutsches Krebsforschungszentrum,dkfz,Deutsches Krebsforschungszentrum (DKFZ),self,,German name
+Deutsches Krebsforschungszentrum Stiftung des öffentlichen Rechts,dkfz,Deutsches Krebsforschungszentrum (DKFZ),self,,full legal name variant
+Universität Heidelberg,heidelberg_univ,Ruprecht-Karls-Universität Heidelberg,self,,co-assignee of PSMA-617 patent US10398791B2
+Ruprecht-Karls-Universität Heidelberg,heidelberg_univ,Ruprecht-Karls-Universität Heidelberg,self,,full name
+German Cancer Research Center,novartis,Novartis,licensee,2017,program-specific: PSMA-617 rights licensed via ABX GmbH to Endocyte (29 Sep 2017; Endocyte FY2017 10-K); Endocyte acquired by Novartis 2018
+Universität Heidelberg,novartis,Novartis,licensee,2017,program-specific: as above (PSMA-617)
+ABX advanced biochemical compounds GmbH,novartis,Novartis,licensee,2017,licensor of PSMA-617 to Endocyte (Endocyte FY2017 10-K)
+Molecular Insight Pharmaceuticals Inc,lantheus,Lantheus,acquired,2020,shown as current co-assignee of US10398791B2 on Google Patents; Progenics (MIP parent) disputed PSMA-617 CoM ownership (Progenics FY2018 10-K); Progenics acquired by Lantheus 2020
+PROGENICS PHARMACEUTICALS INC,lantheus,Lantheus,acquired,2020,EDGAR display name (CIK 835887)
+Eli Lilly and Company,lilly,Eli Lilly,self,,ClinicalTrials.gov sponsor (NCT03157128)
+LILLY ELI & CO,lilly,Eli Lilly,self,,EDGAR display name (CIK 59478)
+"Loxo Oncology, Inc.",lilly,Eli Lilly,acquired,2019,EDGAR filer (CIK 1581720) / CT.gov collaborator; acquired by Lilly (Feb 2019)
+"POINT Biopharma, a wholly owned subsidiary of Eli Lilly and Company",lilly,Eli Lilly,acquired,2023,ClinicalTrials.gov sponsor (NCT04647526); acquisition completed 27 Dec 2023
+Hoffmann-La Roche,roche,Roche,self,,ClinicalTrials.gov sponsor
+"Genentech, Inc.",roche,Roche,acquired,2009,Roche acquired the Genentech minority (Mar 2009); majority-owned since 1990
+Regeneron Pharmaceuticals,regeneron,Regeneron,self,,ClinicalTrials.gov sponsor (NCT02383212)
+"Clovis Oncology, Inc.",clovis,Clovis Oncology,self,,ClinicalTrials.gov sponsor (NCT01526928)
+Yuhan Corporation,yuhan,Yuhan,self,,ClinicalTrials.gov sponsor (NCT03046992)
+Eisai Inc.,eisai,Eisai,subsidiary,,ClinicalTrials.gov sponsor (NCT03386942)
+BicycleTx Limited,bicycle,Bicycle Therapeutics,subsidiary,,ClinicalTrials.gov sponsor (NCT04561362)
+"Revolution Medicines, Inc.",revmed,Revolution Medicines,self,,EDGAR filer (CIK 1628171)
+SYNTA PHARMACEUTICALS CORP,madrigal,Madrigal Pharmaceuticals,former_name,2016,EDGAR display name (CIK 1157601); Synta merged with Madrigal and took its name (2016)
+Australian and New Zealand Urogenital and Prostate Cancer Trials Group,anzup,ANZUP Cancer Trials Group,self,,academic cooperative group sponsor (NCT03392428)
+Endocyte,endocyte,Endocyte,self,,identity row so the 2017 licence can target Endocyte before its 2018 acquisition
+"Endocyte, Inc.",endocyte,Endocyte,self,,name variant
+German Cancer Research Center,endocyte,Endocyte,licensee,2017,program-specific: PSMA-617 rights licensed via ABX GmbH to Endocyte (29 Sep 2017; Endocyte FY2017 10-K)
+Universität Heidelberg,endocyte,Endocyte,licensee,2017,program-specific: as above (PSMA-617)
+ABX advanced biochemical compounds GmbH,endocyte,Endocyte,licensee,2017,licensor of PSMA-617 to Endocyte (Endocyte FY2017 10-K)
+Loxo Oncology,loxo,Loxo Oncology,self,,identity row; Loxo was the RET licensee before Lilly acquired it (Feb 2019)
+"Loxo Oncology, Inc.",loxo,Loxo Oncology,self,,name variant / CT.gov sponsor before 2019
+Array Biopharma Inc,loxo,Loxo Oncology,licensee,2013,program-specific: LOXO-292/selpercatinib from Array-Loxo Drug Discovery Collaboration Agreement (3 Jul 2013; Loxo FY2016 10-K)

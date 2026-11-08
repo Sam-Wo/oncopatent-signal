@@ -1,0 +1,262 @@
+# OncoPatent Signal — pipeline configuration.
+# Every stage reads this file. Override any key from the CLI:
+#   python -m oncopatent run labels --set labels.window_years=7
+# or via env var ONCO__LABELS__WINDOW_YEARS=7 (double underscore = nesting).
+
+project:
+  name: OncoPatent Signal
+  # "synthetic" = offline generated world (runs anywhere, validates the pipeline).
+  # "real"      = Google Patents BigQuery + live ClinicalTrials.gov / EDGAR / Europe PMC.
+  dataset: synthetic
+  # Data are treated as observed up to this date. Labels whose window has not
+  # elapsed by this date are excluded.
+  as_of_date: "2026-11-08"
+  seed: 42
+
+paths:
+  data_root: data            # data/{dataset}/raw|processed|cache
+  artifacts_root: artifacts  # artifacts/{dataset}/...
+  reports_root: reports      # reports/{dataset}/NN_stage.md
+  gold_dir: data/gold        # hand-curated gold sets (real data, versioned)
+  aliases_file: data/aliases/company_aliases.csv  # hand-maintained alias/affiliation table (real)
+
+synthetic:
+  n_families: 6000           # oncology families (decoys added on top)
+  decoy_fraction: 0.05       # non-oncology publications that hit the candidate query
+  start_year: 2000
+  end_year: 2024             # last priority year generated
+  alias_table_coverage: 0.7  # fraction of true corporate relationships present in the seed alias table
+
+ingest:
+  bigquery:
+    project_id: null         # GCP billing project; env GOOGLE_CLOUD_PROJECT if null
+    source_table: patents-public-data.patents.publications
+    destination_table: null  # e.g. myproject.oncopatent.publications_onc (materialize once)
+    max_bytes_billed_gb: 400 # hard cap per query (BigQuery maximum_bytes_billed)
+    require_dry_run: true
+    min_priority_date: 20000101
+  cpc_prefixes:
+    - A61P35          # antineoplastic agents
+    - C07K16/30       # antibodies vs tumour-associated antigens (and numeric children C07K16/30xx)
+    - C07K16/32       # child of C07K16/30 by CPC dot-level: against oncogene products (e.g. HER2)
+    - A61K47/68       # antibody conjugates incl. ADCs (and children)
+  keywords:           # title/abstract keyword pass (case-insensitive, word-ish match)
+    - cancer
+    - tumor
+    - tumour
+    - carcinoma
+    - neoplasm
+    - neoplastic
+    - oncology
+    - malignan
+    - leukemia
+    - leukaemia
+    - lymphoma
+    - myeloma
+    - sarcoma
+    - melanoma
+    - glioblastoma
+    - metasta
+  # Phrases that make a keyword-only or conjugate-only hit suspicious (refined on a hand-checked sample).
+  negative_phrases:
+    - tumor necrosis factor
+    - tumour necrosis factor
+    - tnf-alpha
+    - tnf alpha
+  english_preference: [WO, US, EP, GB, CA, AU]   # representative publication choice per family
+
+extract:
+  # rules | llm | hybrid. llm/hybrid fall back to rules (with a warning) when ANTHROPIC_API_KEY is unset.
+  extractor: llm
+  prompt_version: v1         # src/oncopatent/extract/prompts/<v>.md; bump on any prompt change (cache key)
+  pilot_size: 500            # LLM families, sampled with project.seed, while the full run is gated
+  allow_full_run: false      # true = LLM on every family. Review the pilot's cost extrapolation first.
+  hybrid_confidence_threshold: 0.85  # hybrid: rules confidence below this -> LLM
+  spot_check_size: 100       # data/{dataset}/annotation/extraction_spotcheck.csv (hand annotation)
+  spend_log: docs/spend_log.csv      # real LLM spend is appended here (append-only)
+  real_data_user_tokens: 1250        # cost-model assumption: real abstract + independent claims per family
+  assumed_output_tokens: 200         # cost-model assumption until a pilot has measured it
+  rules:
+    infer_cd3_partner: true  # bispecific that "redirects T cells" with one named antigen -> add CD3E
+    use_known_drugs: true    # INN/brand names (trastuzumab -> ERBB2) count as target mentions
+  llm:
+    provider: anthropic
+    model: claude-haiku-5-5  # cheap bulk model; key via ANTHROPIC_API_KEY
+    max_tokens: 2000         # room for adaptive thinking + JSON; only generated tokens are billed
+    effort: low              # low | medium | high (Haiku 5.5 defaults to medium)
+    thinking: adaptive       # adaptive | disabled (disabled = fewer output tokens; allowed at effort <= high)
+    structured_output: true  # output_config.format json_schema; false = prompt-only JSON + Pydantic retry
+    include_title: false     # spec 4.2: abstract + independent claims only
+    # no temperature: Claude Haiku 5.5 rejects non-default sampling parameters (HTTP 400)
+    max_concurrency: 8
+    max_validation_retries: 2
+    max_backoff_retries: 6   # 429 / 529 / 5xx / connection errors, exponential backoff + retry-after
+    max_usd: 25.0            # hard stop per stage run (real spend; cache hits are free)
+
+link:
+  sources: [ctgov, sec]      # pubmed optional
+  ctgov:
+    base_url: https://clinicaltrials.gov/api/v2
+    page_size: 100
+  sec:
+    efts_url: https://efts.sec.gov/LATEST/search-index
+    user_agent: "OncoPatentSignal research (set ONCO_SEC_USER_AGENT)"  # SEC requires a contact UA
+    min_interval_s: 0.15     # SEC fair-access: <=10 req/s
+  weights:                   # link-confidence components (logistic combination)
+    assignee: 2.5
+    target: 2.0
+    modality: 1.2
+    drug_code: 3.5
+    time: 1.0
+    bias: -4.0
+  min_confidence: 0.5        # links below this are kept for audit but not used in labels
+  max_trial_lag_years: 12
+  # where the scoring weights come from (see docs/linking.md):
+  #   auto     = synthetic: learned (LR on train companies) only if clearly better on held-out companies;
+  #              real: hand-set `weights` above
+  #   hand_set = always `weights`;  learned = artifacts/synthetic/link/learned_model.json
+  weights_source: auto
+  fuzzy_threshold: 92        # rapidfuzz token_sort_ratio on core names (0-100)
+  # curated alias-table edges are near-certain affiliations; program identity is left to target/modality/time
+  relation_weights: {self: 1.0, former_name: 1.0, subsidiary: 0.95, acquired: 0.95, licensee: 0.9, collaborator: 0.8}
+  time_prior:                # hand-set lag prior on (program first record - priority date), years
+    median_years: 2.5
+    sigma: 0.7
+    followon_weight: 0.6     # patents filed while the program already runs (follow-on filings)
+    followon_scale_years: 3.0
+  max_families_per_program: null   # e.g. 3: keep only the top-k families per record (code matches always kept)
+  use_target_modality_block: true
+  # CT.gov shows the *current* lead sponsor (an acquirer on trials run before the deal). true = evaluate
+  # acquisition/licence dates of CT.gov sponsors at the as-of year (real data only; gold: +2 TP, see docs/linking.md)
+  ctgov_sponsor_is_current: true
+  live: {max_pages: 3}       # CT.gov pages (x100 studies) per query for real / gold runs
+
+labels:
+  window_years: 5            # LABEL_WINDOW_YEARS; must rerun cleanly with 7 or 10
+  min_link_confidence: 0.5
+  compare_windows: [5, 7, 10]  # class balance is also reported for these windows
+
+embeddings:
+  # candidates evaluated by baseline retrieval; the best one is fine-tuned
+  candidates:
+    - sentence-transformers/all-MiniLM-L6-v2
+    - AI-Growth-Lab/PatentSBERTa
+  # anferico/bert-for-patents (340M) is evaluated on GPU runs only
+  gpu_candidates:
+    - anferico/bert-for-patents
+  base_model: auto           # auto = best baseline candidate
+  text_fields: [title, abstract]
+  max_seq_length: 256
+  batch_size: 32
+  epochs: 1
+  lr: 5.0e-5                 # short CPU schedule; 2e-5 is fine for multi-epoch GPU runs
+  warmup_fraction: 0.1
+  hard_negatives: true
+  hard_negative_cpc: main_group   # main_group (C07K16) | subgroup (C07K16/2803)
+  eval_holdout_fraction: 0.1      # of citing families, held out as retrieval queries
+  eval_pool_fraction: 0.3         # ...sampled from the latest 30% of citing families by priority
+  recall_ks: [1, 5, 10, 50]
+  selection_metric: recall@10     # picks the base model among candidates
+  # Extra leakage-safe models trained only on citations dated < YEAR-01-01 -> tag finetuned_pre{YEAR}.
+  # auto = [min(devmodel.test_from_year, gnn.split_year)] (one model, safe for both); [] = none.
+  temporal_cutoffs: auto
+  cpu_sample_families: 600   # CPU dev runs: train on all pairs of this many sampled citing families (~2.8k pairs); null on GPU
+  gpu_sample_families: null
+  cpu_max_minutes: 11        # time guard per CPU fine-tune
+  cpu_threads: 8             # torch thread cap (shared box)
+  encode_batch_size: 64
+  amp: true                  # bf16 autocast when fine-tuning on CUDA (ignored on CPU)
+  device: auto
+  use_for_downstream: finetuned   # base | finetuned  (temporal tasks: use embed.store.leakage_safe_tag)
+
+gnn:
+  split_year: 2019           # train on citations made up to T, predict citations after T
+  hidden_dim: 128
+  num_layers: 2
+  epochs: 50
+  lr: 0.005
+  dropout: 0.2
+  isolate_fraction: 0.15     # per epoch, citing nodes made edge-less to mimic brand-new filings
+  supervision_fraction: 0.2  # per epoch, share of remaining training edges used as targets
+  neg_random: 10             # test negatives per positive (shared by every method)
+  neg_hard: 10               # ...from the same CPC main group as the cited family
+  hits_ks: [1, 5, 10]
+  n_seeds: 3
+  embedding_tag: null        # null = leakage_safe_tag(split_year): finetuned_pre{Y<=T}, else base
+  forecast_horizon_years: 3  # forecast validated on citations received in [T, T+3y)
+  proxy_years: 2             # proxy future citers = families published in the 2 years before cutoff
+  max_proxies: 3000          # subsample proxies (cost = proxies x families decoder calls)
+  forecast_method: poisson   # poisson (node-level Poisson regression) | link_demand (summed link odds)
+  forecast_aggregation: odds # link_demand only: odds (exp logit, ~ expected counts) | prob (sigmoid)
+  forecast_lr: 0.003         # Poisson forecaster (early-stopped on 20% of fit nodes); the counts GLM uses 0.05
+  forecast_epochs: 500
+  forecast_embedding_tag: null  # null = leakage_safe_tag(fit-window start)
+  decision_margin_auc: 0.02  # 6b must beat 6a-only by this AUC (in every setting) to earn GPU time
+  cpu_threads: 8
+  device: auto
+
+devmodel:
+  feature_horizon_months: 36 # features may only use information available by priority + horizon
+  test_from_year: 2018       # strict temporal split: priority year >= this -> test
+  objective_variants: [binary_weighted, multiclass]
+  tier_weights: {0: 1.0, 1: 1.0, 2: 2.0}
+  xgb:
+    n_estimators: 400
+    max_depth: 4
+    learning_rate: 0.05
+    subsample: 0.8
+    colsample_bytree: 0.8
+  tune_grid:                 # tuned on the time-ordered validation fold (last val_years of train)
+    max_depth: [3, 4, 6]
+    min_child_weight: [1, 5]
+  val_years: 2
+  rolling_origins: [2010, 2012, 2014, 2016, 2018]  # extra temporal backtests (train < origin)
+  rolling_test_years: 2
+  # auto = finetuned_pre{Y} with Y <= test_from_year, else base. The plain `finetuned` tag
+  # (trained on all citations, incl. post-t* ones) is never used for features.
+  embedding_tag: auto
+
+landscape:
+  # embeddings: embeddings.use_for_downstream -> base -> TF-IDF+SVD fallback (tfidf_dim components)
+  tfidf_dim: 128
+  umap: {n_neighbors: 30, min_dist: 0.5, spread: 2.0, metric: cosine}  # 2D display layout only (looser so near-duplicate texts don't collapse)
+  cluster_umap: {n_components: 10, n_neighbors: 30, min_dist: 0.0, metric: cosine}  # HDBSCAN runs here
+  hdbscan: {min_cluster_size: 40, min_samples: 10}
+  n_neighbors: 10            # top-k cosine neighbours per family (full-dimensional embeddings)
+  n_representatives: 8       # families closest to the cluster centroid
+  emergence_recent_years: 4  # growth measured over the last N complete priority years
+  emergence_method: poisson_slope  # poisson_slope | window_ratio (both empirical-Bayes shrunk)
+  # Publication lag: a priority year counts as complete once its families are (nearly) all
+  # published by as_of. exclude = drop incomplete years; nowcast = divide by estimated completeness.
+  lag_handling: exclude      # exclude | nowcast
+  publication_lag_months: 18 # used when the empirical lag distribution cannot be estimated
+  min_completeness: 0.95     # exclude mode: years below this completeness are dropped
+  nowcast_min_completeness: 0.5  # nowcast mode: years below this are still dropped
+  cluster_labeler: rules     # rules | llm
+  llm:
+    model: claude-haiku-5-5  # key via ANTHROPIC_API_KEY; falls back to rules when unavailable
+    max_tokens: 1024
+    effort: low
+    prompt_version: cluster-label-v1
+  whitespace:
+    source: auto             # auto (synthetic for non-real datasets, else europepmc) | europepmc | synthetic
+    recent_years: 5
+    by_modality: false       # also emit target x modality rows (literature is per target)
+    density_weight: 0.0      # optional "patents are thin" bonus (clipped log patents-per-paper); 0 = pure growth gap
+    europepmc:
+      base_url: https://www.ebi.ac.uk/europepmc/webservices/rest/search
+      min_interval_s: 0.35   # polite pacing between live requests
+      max_retries: 4
+      cancer_terms: [cancer, tumor, tumour, carcinoma, neoplasm, oncology, malignancy]
+      demo_targets: [TACSTD2, NECTIN4, CLDN18, FOLH1, KRAS, CDH6]
+      demo_years: 10
+
+web:
+  api_port: 8000
+  disclaimer: >-
+    Research software built on public data. Not legal advice and not a
+    freedom-to-operate opinion. Scores are statistical estimates.
+
+export:
+  copy_to_web: false            # true: also copy the static JSON bundle into web/public/data
+  web_public_dir: web/public/data

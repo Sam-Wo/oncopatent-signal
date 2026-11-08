@@ -1,0 +1,21 @@
+# docker compose up --build   -> pipeline (synthetic) + API on :8000 + web on :3000
+services:
+  pipeline:
+    build: { context: ., dockerfile: docker/Dockerfile }
+    environment:
+      - ONCO__PROJECT__DATASET=${ONCO_DATASET:-synthetic}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
+      - ONCO_SEC_USER_AGENT=${ONCO_SEC_USER_AGENT:-}
+    volumes:
+      - ./data:/app/data
+      - ./artifacts:/app/artifacts
+      - ./reports:/app/reports
+    ports: ["8000:8000"]
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args: { NEXT_PUBLIC_DATA_MODE: api, NEXT_PUBLIC_API_URL: "http://localhost:8000" }
+    ports: ["3000:3000"]
+    depends_on: [pipeline]
