@@ -134,6 +134,32 @@ It then writes rules output for every family, reusing any cached LLM responses.
 - `extract.llm.max_usd` (default $25) stops API calls in a run once real spend reaches the cap; the remaining families fall back to rules.
 - Each run with real spend appends one line to `docs/spend_log.csv` (category `llm`) with calls, token counts and USD. The file is append-only.
 
+## Providers: Claude subscription (CLI) or API
+
+`extract.llm.provider` selects how the LLM is called; everything else (prompt, schema, cache, validation retries,
+normalisation, pilot gate, budget guard) is shared.
+
+| provider | how | billing | throughput (measured) |
+|---|---|---|---|
+| `claude_code` (default) | `claude -p --model claude-haiku-5-5 --json-schema <schema> --system-prompt-file <prompt> --tools ""` per family, via `ClaudeCodeClient` (`extract/claude_cli.py`), a drop-in for the SDK client | counts against the Claude plan's usage limits; `$0` logged, API-equivalent cost recorded as notional | 11 families in 18 s at concurrency 3 (≈ 2k/hour if limits allow) |
+| `anthropic` | Anthropic SDK `messages.create` with structured outputs and prompt caching | per token (`ANTHROPIC_API_KEY`) | bounded by API rate limits |
+
+Notes on the CLI backend:
+- The subprocess environment drops `ANTHROPIC_API_KEY`, so CLI calls can never silently bill API credits.
+- The system prompt goes through a file: on Windows `claude` is a `.cmd` shim, and cmd.exe caps command lines at
+  8,191 characters.
+- The CLI runs in an empty temp directory with `--strict-mcp-config`, so no project `CLAUDE.md` or MCP servers are
+  loaded.
+- A usage-limit response raises `UsageLimitReached`, which stops the run; remaining families keep their rules
+  extraction, and the on-disk cache means the next run resumes. Authentication problems raise `ClaudeCLIUnavailable`.
+- Headless machines (e.g. a homelab container): run `claude setup-token` once and pass `CLAUDE_CODE_OAUTH_TOKEN`.
+- Smoke test on 11 synthetic families with the real CLI: 11/11 valid; vs truth, modality 11/11, targets 10/11,
+  claim type 10/11; the rerun made zero calls (cache).
+
+Subscription usage limits make the CLI suited to the 500-family pilot, the spot-check and hybrid mode (LLM only
+for low-confidence rules records, ~3% of families on synthetic data). A full LLM pass over 150k+ families is better
+done through the API, ideally with the Batch API.
+
 ## Costs
 
 Haiku 5.5 pricing used (Anthropic API, as of 2026-10-06, prompts ≤ 100K tokens):

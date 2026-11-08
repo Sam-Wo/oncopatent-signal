@@ -156,7 +156,7 @@ def test_cache_only_mode_without_key(tmp_path):
     x = LLMExtractor(LLMSettings(), tmp_path / "cache")  # no client, no key
     assert x.client is None
     r = x.extract_one("F9", ABSTRACT, CLAIMS)
-    assert not r.valid and "no API key" in r.error and r.attempts == 0
+    assert not r.valid and "no LLM provider" in r.error and r.attempts == 0
     assert not (tmp_path / "cache" / "F9__v1__claude-haiku-5-5.json").exists()
 
 

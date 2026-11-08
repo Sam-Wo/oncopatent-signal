@@ -195,6 +195,7 @@ def normalize_output(obj: dict) -> PatentExtraction:
 # ----------------------------------------------------------------------------- config
 @dataclass
 class LLMSettings:
+    provider: str = "anthropic"         # anthropic (API key, billed) | claude_code (Claude subscription via `claude -p`)
     model: str = "claude-haiku-5-5"
     prompt_version: str = "v1"
     max_tokens: int = 2000
@@ -211,6 +212,9 @@ class LLMSettings:
     max_usd: float | None = 25.0        # hard stop for one stage run (real spend, not cache hits)
     retry_invalid_cached: bool = False
     pricing: dict | None = None
+    cli_binary: str = "claude"          # claude_code provider: CLI executable
+    cli_timeout_s: float = 180.0
+    cli_max_concurrency: int = 3        # each call is a CLI process; keep low to respect subscription limits
 
     @classmethod
     def from_config(cls, cfg) -> LLMSettings:
@@ -220,11 +224,31 @@ class LLMSettings:
         for k in cls.__dataclass_fields__:
             if k in llm and k != "prompt_version":
                 setattr(s, k, llm[k])
+        cc = llm.get("claude_code") or {}
+        for src, dst in (("binary", "cli_binary"), ("timeout_s", "cli_timeout_s"), ("max_concurrency", "cli_max_concurrency")):
+            if src in cc:
+                setattr(s, dst, cc[src])
+        if s.provider == "claude_code":
+            s.max_concurrency = int(s.cli_max_concurrency)
         return s
+
+    @property
+    def subscription(self) -> bool:
+        """True when calls go through the Claude subscription (no per-token billing)."""
+        return self.provider == "claude_code"
 
 
 def api_key_available() -> bool:
     return any(os.environ.get(k) for k in API_KEY_ENV)
+
+
+def llm_available(settings: LLMSettings) -> bool:
+    """Can the configured provider make real calls?"""
+    if settings.provider == "claude_code":
+        from oncopatent.extract.claude_cli import cli_available
+
+        return cli_available(settings.cli_binary)
+    return api_key_available()
 
 
 # ----------------------------------------------------------------------------- extractor
@@ -253,7 +277,12 @@ class LLMExtractor:
         self._sleep = sleep
         self._abort: str | None = None
         self._lock = threading.Lock()
-        if client is None and api_key_available():
+        if client is None and settings.provider == "claude_code" and llm_available(settings):
+            from oncopatent.extract.claude_cli import ClaudeCodeClient
+
+            client = ClaudeCodeClient(settings.cli_binary, settings.cli_timeout_s, settings.effort)
+            log.info("LLM provider: Claude Code CLI (subscription); concurrency %d", settings.max_concurrency)
+        elif client is None and settings.provider != "claude_code" and api_key_available():
             import anthropic
 
             client = anthropic.Anthropic(max_retries=0, timeout=settings.timeout_s)  # we own retries/backoff
@@ -370,7 +399,7 @@ class LLMExtractor:
             except InvalidOutput as e:  # normaliser changed since caching: re-request below
                 log.warning("cached response for %s no longer validates (%s) - re-requesting", family_id, e)
         if self.client is None:
-            return LLMResult(family_id, None, False, False, 0, "no API key (cache-only mode)")
+            return LLMResult(family_id, None, False, False, 0, "no LLM provider available (cache-only mode)")
         if self._abort:
             return LLMResult(family_id, None, False, False, 0, self._abort)
 
@@ -427,7 +456,8 @@ class LLMExtractor:
                         self.meter.usd, float(self.s.max_usd))
 
     # ---- many families
-    _FATAL = ("AuthenticationError", "PermissionDeniedError", "NotFoundError", "BadRequestError")
+    _FATAL = ("AuthenticationError", "PermissionDeniedError", "NotFoundError", "BadRequestError",
+              "UsageLimitReached", "ClaudeCLIUnavailable")
 
     def _safe(self, r: dict) -> LLMResult:
         fid = r["family_id"]

@@ -31,8 +31,10 @@ ingest:
   bigquery:
     project_id: null         # GCP billing project; env GOOGLE_CLOUD_PROJECT if null
     source_table: patents-public-data.patents.publications
-    destination_table: null  # e.g. myproject.oncopatent.publications_onc (materialize once)
+    destination_table: null  # e.g. myproject.oncopatent.publications_onc (materialize once; dataset must be in location US)
     max_bytes_billed_gb: 400 # hard cap per query (BigQuery maximum_bytes_billed)
+    include_claims: true     # claims_localized is the heaviest column we scan; false = abstracts only
+    include_description: false  # description_localized is far larger still; off by default
     require_dry_run: true
     min_priority_date: 20000101
   cpc_prefixes:
@@ -66,8 +68,8 @@ ingest:
   english_preference: [WO, US, EP, GB, CA, AU]   # representative publication choice per family
 
 extract:
-  # rules | llm | hybrid. llm/hybrid fall back to rules (with a warning) when ANTHROPIC_API_KEY is unset.
-  extractor: llm
+  # rules | llm | hybrid. llm/hybrid fall back to rules (with a warning) when the provider is unavailable.
+  extractor: rules           # opt in to the LLM explicitly: --set extract.extractor=llm (pilot) or hybrid
   prompt_version: v1         # src/oncopatent/extract/prompts/<v>.md; bump on any prompt change (cache key)
   pilot_size: 500            # LLM families, sampled with project.seed, while the full run is gated
   allow_full_run: false      # true = LLM on every family. Review the pilot's cost extrapolation first.
@@ -80,8 +82,16 @@ extract:
     infer_cd3_partner: true  # bispecific that "redirects T cells" with one named antigen -> add CD3E
     use_known_drugs: true    # INN/brand names (trastuzumab -> ERBB2) count as target mentions
   llm:
-    provider: anthropic
-    model: claude-haiku-5-5  # cheap bulk model; key via ANTHROPIC_API_KEY
+    # anthropic   = Anthropic API, billed per token (ANTHROPIC_API_KEY)
+    # claude_code = your Claude subscription via the Claude Code CLI (claude -p); counts against plan usage
+    #               limits, not dollars. Auth: interactive `claude` login, or CLAUDE_CODE_OAUTH_TOKEN from
+    #               `claude setup-token` on headless machines. On a usage limit the run stops cleanly; rerun to resume.
+    provider: claude_code
+    claude_code:
+      binary: claude
+      timeout_s: 180
+      max_concurrency: 3     # parallel CLI processes
+    model: claude-haiku-5-5  # cheap bulk model
     max_tokens: 2000         # room for adaptive thinking + JSON; only generated tokens are billed
     effort: low              # low | medium | high (Haiku 5.5 defaults to medium)
     thinking: adaptive       # adaptive | disabled (disabled = fewer output tokens; allowed at effort <= high)
@@ -91,7 +101,7 @@ extract:
     max_concurrency: 8
     max_validation_retries: 2
     max_backoff_retries: 6   # 429 / 529 / 5xx / connection errors, exponential backoff + retry-after
-    max_usd: 25.0            # hard stop per stage run (real spend; cache hits are free)
+    max_usd: 25.0            # hard stop per stage run (API: real spend; claude_code: API-equivalent notional cost)
 
 link:
   sources: [ctgov, sec]      # pubmed optional

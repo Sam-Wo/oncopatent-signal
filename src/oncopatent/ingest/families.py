@@ -63,7 +63,7 @@ def flatten_publications(raw: pd.DataFrame, filt: OncologyFilter) -> pd.DataFram
             "priority_date": _int_date(r.priority_date),
             "title": title,
             "abstract": abstract,
-            "claims": _english(r.claims_localized),
+            "claims": _english(getattr(r, "claims_localized", None)),
             "description": _english(getattr(r, "description_localized", None)),
             "assignees": assignees,
             "inventors": [i["name"] for i in _as_list(r.inventor_harmonized) if i.get("name")],

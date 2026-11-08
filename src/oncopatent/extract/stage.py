@@ -23,7 +23,7 @@ import pandas as pd
 
 from oncopatent.config import REPO_ROOT
 from oncopatent.extract import costs, evaluate, rules
-from oncopatent.extract.llm import LLMExtractor, LLMSettings, api_key_available
+from oncopatent.extract.llm import LLMExtractor, LLMSettings, llm_available
 from oncopatent.io import df_to_markdown, read_parquet, write_json, write_parquet, write_report
 
 log = logging.getLogger(__name__)
@@ -208,13 +208,15 @@ def run(cfg, client=None) -> dict:
     llm_status = "not requested"
     extractor = None
     if llm_ids:
-        has_key = client is not None or api_key_available()
+        has_key = client is not None or llm_available(settings)
         extractor = LLMExtractor(settings, paths.extraction_cache, client=client)
         if not has_key:
-            log.warning("extract.extractor=%s but no ANTHROPIC_API_KEY is set: falling back to the rules extractor "
-                        "(only already-cached LLM responses for %s/%s are used). Set the key to run the LLM %s.",
-                        mode, settings.prompt_version, settings.model, scope)
-            llm_status = "fallback: no API key (cache-only)"
+            need = "the Claude Code CLI (logged in)" if settings.subscription else "ANTHROPIC_API_KEY"
+            what = "Claude Code CLI" if settings.subscription else "API key"
+            log.warning("extract.extractor=%s but %s is not available: falling back to the rules extractor "
+                        "(only already-cached LLM responses for %s/%s are used). Provide it to run the LLM %s.",
+                        mode, need, settings.prompt_version, settings.model, scope)
+            llm_status = f"fallback: no {what} (cache-only)"
         else:
             llm_status = f"running ({scope})"
         if scope.startswith("pilot") and not bool(e.get("allow_full_run", False)):
@@ -244,11 +246,18 @@ def run(cfg, client=None) -> dict:
 
     meter = extractor.meter.summary() if extractor else {}
     if meter.get("usd", 0) > 0:
-        item = (f"extraction {scope} ({cfg.dataset}): {meter['calls']} API calls, {settings.model}, prompt "
+        via = "Claude subscription via claude -p" if settings.subscription else "API"
+        item = (f"extraction {scope} ({cfg.dataset}): {meter['calls']} calls ({via}), {settings.model}, prompt "
                 f"{settings.prompt_version}; {meter['input_tokens']} in + {meter['cache_read_tokens']} cache-read + "
                 f"{meter['cache_write_tokens']} cache-write + {meter['output_tokens']} out tokens")
-        costs.append_spend(_spend_log_path(cfg), item, meter["usd"])
-        log.info("spend %.4f USD appended to %s", meter["usd"], _spend_log_path(cfg))
+        if settings.subscription:
+            # no per-token billing: log $0 and record the API-equivalent cost for comparison
+            item += f"; API-equivalent {meter['usd']:.4f} USD (notional)"
+            costs.append_spend(_spend_log_path(cfg), item, 0.0)
+        else:
+            costs.append_spend(_spend_log_path(cfg), item, meter["usd"])
+        log.info("%s %.4f USD appended to %s", "notional" if settings.subscription else "spend", meter["usd"],
+                 _spend_log_path(cfg))
 
     # ---- 4. evaluation
     metrics: dict = {"dataset": cfg.dataset, "n_families": len(out), "extractor_mode": mode, "llm_scope": scope,

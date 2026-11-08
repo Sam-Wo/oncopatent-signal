@@ -179,17 +179,30 @@ models.
 
 ## Running on real data
 
-1. `gcloud auth application-default login`. Then set `ingest.bigquery.project_id` and
-   `ingest.bigquery.destination_table` in `config.yaml`, and check `max_bytes_billed_gb`.
-2. `export ONCO_SEC_USER_AGENT="Your Name your@email"` (SEC fair-access policy) and, for LLM extraction,
-   `ANTHROPIC_API_KEY`.
-3. Run `python -m oncopatent run ingest --set project.dataset=real`; the dry-run estimate is logged before any billed
-   query.
-4. Run the extraction pilot (`extract.allow_full_run: false` is the default) and check the projected cost in
-   `reports/real/02_extraction.md` before setting it to `true`.
-5. Run `python -m oncopatent run from:extract --set project.dataset=real`, then fill in the annotation sheets
+1. **BigQuery credentials.** Create a service account in your GCP project with the roles *BigQuery Job User* and
+   *BigQuery Data Editor*, download a JSON key (keep it outside the repo), and create a dataset in location **US**
+   (the public patents data lives there). Then:
+   `export GOOGLE_APPLICATION_CREDENTIALS=/path/key.json` and set `ingest.bigquery.project_id` and
+   `ingest.bigquery.destination_table` (e.g. `myproject.oncopatent.publications_onc`).
+   (`gcloud auth application-default login` also works on a machine with the gcloud CLI.)
+2. **Free cost estimate first:** `python -m oncopatent.ingest.bigquery estimate` dry-runs both passes (with and
+   without claims) and prints GB scanned and the share of the 1 TB/month free tier. Dry runs are not billed.
+   Pass 1 finds candidate family ids from light columns only; pass 2 pulls those families' publications, scanning
+   the heavy claims column exactly once.
+3. `export ONCO_SEC_USER_AGENT="Your Name your@email"` (SEC fair-access policy).
+4. **LLM extraction on your Claude subscription** (default `extract.llm.provider: claude_code`): the pipeline calls
+   the Claude Code CLI (`claude -p`), so calls count against your plan's usage limits instead of API billing. Log in
+   once with `claude`, or on a headless box run `claude setup-token` and set `CLAUDE_CODE_OAUTH_TOKEN`. On a usage
+   limit the run stops cleanly and the response cache resumes it next time. Use `provider: anthropic` plus
+   `ANTHROPIC_API_KEY` for API billing instead (needed for very large full runs).
+5. Run `python -m oncopatent run ingest --set project.dataset=real`; the dry-run estimate is logged and capped
+   (`max_bytes_billed_gb`) before any billed query.
+6. Run the extraction pilot: `python -m oncopatent run extract --set project.dataset=real --set extract.extractor=llm`
+   (`extract.allow_full_run: false` keeps it to 500 families; the default extractor is rules-only), review
+   `reports/real/02_extraction.md`, then choose rules-only, hybrid (LLM for low-confidence records only) or a full run.
+7. Run `python -m oncopatent run from:extract --set project.dataset=real`, then fill in the annotation sheets
    (`data/real/annotation/`) to measure filter and extraction accuracy on real text.
-6. For GPU runs of 6a/6b, follow [`scripts/gpu/README.md`](scripts/gpu/README.md). Rent by the hour and check current
+8. For GPU runs of 6a, follow [`scripts/gpu/README.md`](scripts/gpu/README.md). Rent by the hour and check current
    prices first.
 
 ## Budget
@@ -197,7 +210,7 @@ models.
 | Item | Plan | Spent so far |
 |---|---|---|
 | BigQuery | one materialised candidate scan, dry-run guarded; free monthly tier where possible | $0 (not run) |
-| LLM extraction | Haiku on abstract + independent claims, cached; pilot first; ≈ $38–75 projected for 150k–300k families (check current pricing) | $0 |
+| LLM extraction | Haiku on abstract + independent claims, cached; pilot first. Default runs on the Claude subscription via `claude -p` ($0, usage limits apply); via the API ≈ $38–75 projected for 150k–300k families (check current pricing) | $0 |
 | GPU | single rented A100-class GPU for 6a only (6b showed no gain); runbook in `scripts/gpu/` | $0 |
 
 Actual spend is logged in [`docs/spend_log.csv`](docs/spend_log.csv).

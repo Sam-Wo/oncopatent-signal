@@ -44,25 +44,47 @@ class CostGuardError(RuntimeError):
     pass
 
 
-def build_candidate_sql(cfg, include_description: bool = False, family_ids_table: str | None = None) -> str:
+def _columns(cfg, include_description: bool | None = None, include_claims: bool | None = None) -> list[str]:
+    bq = cfg["ingest"]["bigquery"]
+    claims = bq.get("include_claims", True) if include_claims is None else include_claims
+    desc = bq.get("include_description", False) if include_description is None else include_description
+    cols = [c for c in COLUMNS if claims or c != "claims_localized"]
+    return cols + (["description_localized"] if desc else [])
+
+
+def candidate_families_sql(cfg) -> str:
+    """Pass 1: candidate family ids. Touches only light columns (cpc, title, abstract, ids, dates)."""
     ic = cfg["ingest"]
     bq = ic["bigquery"]
-    cols = COLUMNS + (["description_localized"] if include_description else [])
     where = bigquery_where_clause(ic["cpc_prefixes"], ic["keywords"])
-    sql = (
-        f"SELECT {', '.join(cols)}\n"
+    return (
+        f"SELECT DISTINCT family_id\n"
         f"FROM `{bq['source_table']}`\n"
         f"WHERE priority_date >= {int(bq['min_priority_date'])}\n"
         f"  AND {where}"
     )
+
+
+def family_publications_sql(cfg, family_ids_source: str | None = None, **col_kw) -> str:
+    """Pass 2: every publication of the candidate families (other jurisdictions may lack the CPC/keyword
+    hit but belong to the same family). The heavy text columns are scanned exactly once, here.
+
+    ``family_ids_source``: a table name, or None to inline pass 1 as a subquery (used for dry-run estimates).
+    """
+    bq = cfg["ingest"]["bigquery"]
+    src = f"SELECT family_id FROM `{family_ids_source}`" if family_ids_source else candidate_families_sql(cfg)
+    return (
+        f"SELECT {', '.join(_columns(cfg, **col_kw))}\n"
+        f"FROM `{bq['source_table']}`\n"
+        f"WHERE family_id IN ({src})"
+    )
+
+
+def build_candidate_sql(cfg, include_description: bool = False, family_ids_table: str | None = None) -> str:
+    """Backwards-compatible wrapper: pass 1 (ids) or pass 2 (publications of the families in a table)."""
     if family_ids_table:
-        # second pass: pull *all* publications of the candidate families (other jurisdictions
-        # may lack the CPC/keyword hit but belong to the same family)
-        sql = (
-            f"SELECT {', '.join(cols)}\nFROM `{bq['source_table']}`\n"
-            f"WHERE family_id IN (SELECT DISTINCT family_id FROM `{family_ids_table}`)"
-        )
-    return sql
+        return family_publications_sql(cfg, family_ids_table, include_description=include_description)
+    return candidate_families_sql(cfg)
 
 
 def _client(cfg):
@@ -118,10 +140,27 @@ def materialize(cfg) -> str:
     dest = cfg.get("ingest.bigquery.destination_table")
     if not dest:
         raise RuntimeError("Set ingest.bigquery.destination_table (e.g. myproject.oncopatent.publications_onc)")
-    cand = dest + "_candidates"
-    run_guarded(cfg, build_candidate_sql(cfg), destination=cand, label="candidates")
-    run_guarded(cfg, build_candidate_sql(cfg, family_ids_table=cand), destination=dest, label="family_expand")
+    cand = dest + "_families"
+    run_guarded(cfg, candidate_families_sql(cfg), destination=cand, label="candidate_families")
+    run_guarded(cfg, family_publications_sql(cfg, cand), destination=dest, label="family_publications")
     return dest
+
+
+def estimate(cfg) -> dict:
+    """Free dry runs: bytes each pass would scan, with and without the optional heavy columns."""
+    free_tb = 1.0
+    variants = {
+        "pass1_candidate_ids": candidate_families_sql(cfg),
+        "pass1+2_no_claims": family_publications_sql(cfg, include_claims=False, include_description=False),
+        "pass1+2_with_claims (default)": family_publications_sql(cfg, include_claims=True, include_description=False),
+        "pass1+2_with_claims+description": family_publications_sql(cfg, include_claims=True, include_description=True),
+    }
+    out = {}
+    for name, sql in variants.items():
+        b = dry_run(cfg, sql)
+        out[name] = {"gb": round(b / 1e9, 1), "fraction_of_free_tier": round(b / 1e12 / free_tb, 3),
+                     "usd_on_demand_if_no_free_tier": round(b / 1e12 * PRICE_PER_TB_USD, 2)}
+    return out
 
 
 def download(cfg, table: str, out_path) -> pd.DataFrame:
@@ -131,3 +170,19 @@ def download(cfg, table: str, out_path) -> pd.DataFrame:
     df.to_parquet(out_path, index=False)
     log.info("downloaded %d rows -> %s", len(df), out_path)
     return df
+
+
+if __name__ == "__main__":  # python -m oncopatent.ingest.bigquery [estimate|sql]
+    import json
+    import sys
+
+    from oncopatent.config import load_config
+    from oncopatent.io import setup_logging
+
+    setup_logging()
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "estimate"
+    c = load_config(overrides=[a.split("--set=", 1)[-1] for a in sys.argv[2:]] + ["project.dataset=real"])
+    if cmd == "sql":
+        print("-- pass 1\n" + candidate_families_sql(c) + "\n\n-- pass 2\n" + family_publications_sql(c, "<families_table>"))
+    else:
+        print(json.dumps(estimate(c), indent=2))

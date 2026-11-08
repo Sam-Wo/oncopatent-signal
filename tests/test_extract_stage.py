@@ -54,7 +54,8 @@ def make_cfg(tmp_path, with_truth=True, **over):
     cfg = load_config(overrides={
         "project.dataset": "unit_extract", "paths.data_root": str(tmp_path / "data"),
         "paths.artifacts_root": str(tmp_path / "art"), "paths.reports_root": str(tmp_path / "rep"),
-        "extract.spend_log": str(tmp_path / "spend_log.csv"), "extract.pilot_size": 3, **over})
+        "extract.spend_log": str(tmp_path / "spend_log.csv"), "extract.pilot_size": 3,
+        "extract.llm.provider": "anthropic", **over})  # never shell out to a real CLI in tests
     paths = cfg.paths.ensure()
     families_df().to_parquet(paths.families, index=False)
     if with_truth:
@@ -98,7 +99,7 @@ def test_llm_mode_without_key_falls_back_to_rules(tmp_path, caplog):
     cfg = make_cfg(tmp_path, **{"extract.extractor": "llm"})
     with caplog.at_level(logging.WARNING):
         out = stage.run(cfg)
-    assert "no ANTHROPIC_API_KEY" in caplog.text and "falling back to the rules extractor" in caplog.text
+    assert "ANTHROPIC_API_KEY is not available" in caplog.text and "falling back to the rules extractor" in caplog.text
     assert out["llm_status"].startswith("fallback")
     df = pd.read_parquet(cfg.paths.extractions)
     check_contract(df)

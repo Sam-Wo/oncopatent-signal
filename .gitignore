@@ -19,3 +19,5 @@ data/*/snapshots/
 data/*/*.duckdb
 data/*/*.duckdb.wal
 data/fixture/
+reports/fixture/
+artifacts/

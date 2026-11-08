@@ -171,3 +171,17 @@ def test_synthetic_world_small(tmp_path):
     # truth links never precede the family's priority date
     pr = tf.loc[truth.family_id, "priority_date"].to_numpy()
     assert (truth.record_date.to_numpy() > pr).all()
+
+
+# ----------------------------------------------------------------------------- BigQuery SQL (cost control)
+def test_bigquery_pass1_touches_only_light_columns():
+    from oncopatent.ingest.bigquery import candidate_families_sql, family_publications_sql
+
+    q1 = candidate_families_sql(CFG)
+    assert q1.startswith("SELECT DISTINCT family_id")
+    for heavy in ("claims_localized", "description_localized", "citation", "inventor_harmonized"):
+        assert heavy not in q1  # BigQuery bills every referenced column over the whole table
+    q2 = family_publications_sql(CFG, "proj.ds.families")
+    assert "claims_localized" in q2 and "description_localized" not in q2 and "`proj.ds.families`" in q2
+    q2_light = family_publications_sql(CFG, None, include_claims=False)
+    assert "claims_localized" not in q2_light and "SELECT DISTINCT family_id" in q2_light  # pass 1 inlined
