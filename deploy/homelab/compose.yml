@@ -1,0 +1,23 @@
+# Scheduled LLM extraction on the homelab. Not a long-running service: cron starts one chunk at a time with
+#   docker compose -f deploy/homelab/compose.yml run --rm extract
+# (see cron_extract.sh). Nothing is exposed on the network.
+name: oncopatent
+services:
+  extract:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile
+      target: worker
+      args: { UID: "${HOST_UID:-1000}", GID: "${HOST_GID:-1000}" }
+    image: oncopatent-worker:latest
+    env_file: .env                      # CLAUDE_CODE_OAUTH_TOKEN, ONCO_CHUNK_CALLS, ... (never committed)
+    environment:
+      - PYTHONIOENCODING=utf-8
+    volumes:
+      - ../../data:/app/data             # families, LLM cache (resume state), outputs
+      - ../../artifacts:/app/artifacts       # rules cache (skips the ~40 min rules pass on repeat runs)
+      - ../../reports:/app/reports
+      - ../../docs/spend_log.csv:/app/docs/spend_log.csv
+    mem_limit: 12g                     # leave room for the other services on the box
+    cpus: 4
+    restart: "no"

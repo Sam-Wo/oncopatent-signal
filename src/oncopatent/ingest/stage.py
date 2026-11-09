@@ -9,6 +9,7 @@ import pandas as pd
 
 from oncopatent.ingest.families import build_families, build_family_citations, flatten_publications
 from oncopatent.ingest.filters import OncologyFilter
+from oncopatent.ingest.streaming import ingest_bucketed, n_buckets_for
 from oncopatent.io import df_to_markdown, read_parquet, write_json, write_parquet, write_report
 
 log = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def _ensure_raw(cfg, paths) -> None:
     elif cfg.dataset == "real":
         from oncopatent.ingest import bigquery
 
-        table = bigquery.materialize(cfg)
+        table = bigquery.materialize_or_reuse(cfg)  # reuses the table if it exists: no bytes scanned
         bigquery.download(cfg, table, paths.raw_publications)
     else:
         raise ValueError(f"unknown dataset {cfg.dataset!r}")
@@ -88,13 +89,22 @@ def filter_evaluation(pubs: pd.DataFrame, paths) -> dict:
 def run(cfg) -> dict:
     paths = cfg.paths.ensure()
     _ensure_raw(cfg, paths)
-    raw = read_parquet(paths.raw_publications)
     filt = OncologyFilter.from_config(cfg)
-    pubs = flatten_publications(raw, filt)
-    write_parquet(pubs, paths.publications)
-    fams = build_families(pubs, cfg["ingest"]["english_preference"])
+    pref = cfg["ingest"]["english_preference"]
+    rows_per_bucket = int(cfg.get("ingest.rows_per_bucket", 150_000))
+    if n_buckets_for(paths.raw_publications, rows_per_bucket) > 1:
+        # large (real) pulls: one family-hash bucket at a time, bounded memory
+        fams, cites, pubs, n_pubs = ingest_bucketed(paths.raw_publications, paths.processed, filt, pref,
+                                                    rows_per_bucket, paths.publications)
+    else:
+        raw = read_parquet(paths.raw_publications)
+        pubs = flatten_publications(raw, filt)
+        del raw
+        write_parquet(pubs, paths.publications)
+        fams = build_families(pubs, pref)
+        cites = build_family_citations(pubs, fams)
+        n_pubs = len(pubs)
     write_parquet(fams, paths.families)
-    cites = build_family_citations(pubs, fams)
     write_parquet(cites, paths.family_citations)
     feval = filter_evaluation(pubs, paths)
 
@@ -102,7 +112,7 @@ def run(cfg) -> dict:
     top_assignees = fams["assignee_primary"].value_counts().head(15)
     cpc_main = fams["cpc_main"].str[:4].value_counts().head(10)
     stats = {
-        "n_publications": len(pubs), "n_candidate_families": int(pubs["family_id"].nunique()),
+        "n_publications": n_pubs, "n_candidate_families": int(pubs["family_id"].nunique()),
         "n_families": len(fams), "n_citation_edges": len(cites),
         "pubs_per_family_mean": float(fams["n_publications"].mean()),
         "jurisdictions_mean": float(fams["n_jurisdictions"].mean()),
@@ -112,7 +122,7 @@ def run(cfg) -> dict:
         "filter": feval,
     }
     write_json(stats, paths.stage_artifacts("ingest") / "stats.json")
-    body = f"""Dataset: **{cfg.dataset}**. {len(pubs):,} publications in {stats['n_candidate_families']:,} candidate families
+    body = f"""Dataset: **{cfg.dataset}**. {n_pubs:,} publications in {stats['n_candidate_families']:,} candidate families
 → **{len(fams):,} oncology families** after the filter, {len(cites):,} in-subset family citation edges.
 Mean {stats['pubs_per_family_mean']:.2f} publications and {stats['jurisdictions_mean']:.2f} jurisdictions per family;
 {stats['families_with_claims']:.0%} of families have English claims.

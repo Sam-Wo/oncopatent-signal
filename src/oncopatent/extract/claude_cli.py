@@ -36,6 +36,7 @@ from types import SimpleNamespace
 log = logging.getLogger(__name__)
 
 _LIMIT_RE = re.compile(r"usage limit|hit your limit|limit reached|rate.?limit|too many requests|quota", re.IGNORECASE)
+_REFUSAL_RE = re.compile(r"can'?t help with this|anthropic\.com/legal/aup", re.IGNORECASE)
 _AUTH_RE = re.compile(r"not logged in|invalid api key|authenticat|login|unauthori[sz]ed|oauth", re.IGNORECASE)
 
 
@@ -132,6 +133,14 @@ class ClaudeCodeClient:
             msg = (stderr or stdout).strip()[:300]
             self._raise_for(msg, proc.returncode)
             raise ClaudeCLIError(f"unparsable CLI output (exit {proc.returncode}): {msg}") from None
+        if _REFUSAL_RE.search(str(d.get("result") or "")):
+            # usage-policy classifier declined this input: a per-family outcome, answered like the API's
+            # stop_reason=refusal so LLMExtractor caches it (never re-sent) and the family keeps its rules values
+            log.info("CLI refusal (%s)", str(d.get("result"))[:120].replace("\n", " "))
+            return SimpleNamespace(content=[], usage=SimpleNamespace(input_tokens=0, output_tokens=0,
+                                   cache_read_input_tokens=0, cache_creation_input_tokens=0),
+                                   stop_reason="refusal", id=d.get("session_id"), _request_id=d.get("session_id"),
+                                   notional_usd=0.0)
         if d.get("is_error") or proc.returncode != 0:
             self._raise_for(str(d.get("result") or stderr)[:300], proc.returncode)
             raise ClaudeCLIError(f"CLI error ({d.get('subtype')}): {str(d.get('result'))[:300]}")

@@ -185,3 +185,72 @@ def test_bigquery_pass1_touches_only_light_columns():
     assert "claims_localized" in q2 and "description_localized" not in q2 and "`proj.ds.families`" in q2
     q2_light = family_publications_sql(CFG, None, include_claims=False)
     assert "claims_localized" not in q2_light and "SELECT DISTINCT family_id" in q2_light  # pass 1 inlined
+
+
+# ----------------------------------------------------------------------------- bounded-memory (bucketed) ingest
+@pytest.mark.slow
+def test_bucketed_ingest_matches_in_memory(tmp_path):
+    from oncopatent.ingest.families import build_families, build_family_citations, flatten_publications
+    from oncopatent.ingest.filters import OncologyFilter
+    from oncopatent.ingest.streaming import ingest_bucketed
+    from oncopatent.ingest.synthetic import World
+
+    cfg = load_config(overrides={"synthetic.n_families": 400, "paths.data_root": str(tmp_path)}, use_env=False)
+    w = World(cfg)
+    w.build()
+    w.write(cfg.paths.ensure())
+    filt, pref = OncologyFilter.from_config(cfg), cfg["ingest"]["english_preference"]
+    pubs = flatten_publications(pd.read_parquet(cfg.paths.raw_publications), filt)
+    fam0 = build_families(pubs, pref)
+    cit0 = build_family_citations(pubs, fam0)
+
+    out = tmp_path / "pubs_bucketed.parquet"
+    fam1, cit1, ev, n = ingest_bucketed(cfg.paths.raw_publications, tmp_path / "work", filt, pref, 300, out)
+    assert n == len(pubs) and len(pd.read_parquet(out)) == len(pubs)
+    assert ev.family_id.nunique() == len(ev) == pubs.family_id.nunique()
+    key = ["family_id"]
+    a = fam0.sort_values(key).reset_index(drop=True)
+    b = fam1.sort_values(key).reset_index(drop=True)
+    pd.testing.assert_frame_equal(a, b, check_like=True)
+    e0 = cit0.sort_values(["citing_family_id", "cited_family_id"]).reset_index(drop=True)
+    e1 = cit1.sort_values(["citing_family_id", "cited_family_id"]).reset_index(drop=True)
+    pd.testing.assert_frame_equal(e0, e1)
+    assert not (tmp_path / "work" / "buckets").exists()
+
+
+def test_bucket_assignment_is_stable_and_covers_range():
+    from oncopatent.ingest.streaming import bucket_of
+
+    ids = [str(i) for i in range(5000)]
+    b1, b2 = bucket_of(ids, 7), bucket_of(ids, 7)
+    assert (b1 == b2).all() and set(b1) == set(range(7))
+
+
+def test_write_batches_is_atomic(tmp_path):
+    import pyarrow as pa
+
+    from oncopatent.ingest.bigquery import write_batches
+
+    out = tmp_path / "raw.parquet"
+
+    def failing():
+        yield pa.record_batch({"family_id": ["1", "2"]})
+        raise ConnectionError("network dropped")
+
+    with pytest.raises(ConnectionError):
+        write_batches(failing(), out)
+    assert not out.exists()  # a partial download never looks complete
+    n = write_batches(iter([pa.record_batch({"family_id": ["1"]}), pa.record_batch({"family_id": ["2", "3"]})]), out)
+    assert n == 3 and pd.read_parquet(out).family_id.tolist() == ["1", "2", "3"]
+
+
+def test_existing_table_is_reused_without_query(monkeypatch):
+    from oncopatent.ingest import bigquery as bq
+
+    calls = []
+    monkeypatch.setattr(bq, "table_exists", lambda cfg, t: True)
+    monkeypatch.setattr(bq, "materialize", lambda cfg: calls.append("query") or "x")
+    assert bq.materialize_or_reuse(CFG) == CFG.get("ingest.bigquery.destination_table") and not calls
+    cfg = load_config(overrides={"ingest.bigquery.requery": True}, use_env=False)
+    bq.materialize_or_reuse(cfg)
+    assert calls == ["query"]

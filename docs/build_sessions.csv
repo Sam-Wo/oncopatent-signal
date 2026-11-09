@@ -1,0 +1,3 @@
+date,session,api_equivalent_usd,note
+2026-11-08,0151669e (initial build + real-data run),81.65,"/cost at ~21:10: 3h50m API time, 10h02m wall; Opus 5.5 $81.43 + Haiku 5.5 $0.22"
+2026-11-09,0151669e (same session; cumulative),86.56,"/cost next morning: 4h05m API time, 22h24m wall; Opus 5.5 $86.34 + Haiku 5.5 $0.22; 27252 lines added; week 13% used (incl. 2.7 homelab chunks)"

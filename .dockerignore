@@ -8,3 +8,12 @@ artifacts
 web/node_modules
 web/.next
 .git
+# only data/gold and data/aliases are baked into images; everything else is mounted at run time
+data/real
+data/synthetic
+reports
+logs
+docs/screenshots
+# secrets never enter a build context
+/*.json
+deploy/homelab/.env

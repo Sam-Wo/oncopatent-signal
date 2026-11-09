@@ -25,8 +25,6 @@ import datetime as dt
 import logging
 import os
 
-import pandas as pd
-
 from oncopatent.ingest.filters import bigquery_where_clause
 
 log = logging.getLogger(__name__)
@@ -129,20 +127,46 @@ def _log_spend(cfg, label: str, estimated: int, billed: int) -> None:
 
     path = REPO_ROOT / "docs" / "spend_log.csv"
     new = not path.exists()
+    usd = billed / 1e12 * PRICE_PER_TB_USD
+    if cfg.get("ingest.bigquery.billing", "on_demand") == "sandbox":  # no billing account: free tier, nothing charged
+        label, usd = f"{label} (sandbox free tier; list-price equivalent ${usd:.2f})", 0.0
     with open(path, "a", encoding="utf-8") as f:
         if new:
             f.write("date,item,category,estimated_gb,billed_gb,usd\n")
-        f.write(f"{dt.date.today()},{label},bigquery,{estimated / 1e9:.2f},{billed / 1e9:.2f},"
-                f"{billed / 1e12 * PRICE_PER_TB_USD:.2f}\n")
+        f.write(f"{dt.date.today()},{label},bigquery,{estimated / 1e9:.2f},{billed / 1e9:.2f},{usd:.2f}\n")
+
+
+def table_exists(cfg, table: str) -> bool:
+    client, _ = _client(cfg)
+    try:
+        t = client.get_table(table)  # metadata only: free, no bytes scanned
+    except Exception as e:  # noqa: BLE001 - google.api_core NotFound; other errors surface on the real query
+        if "not found" in str(e).lower() or type(e).__name__ == "NotFound":
+            return False
+        raise
+    log.info("materialized table %s: %d rows, %.2f GB, expires %s", table, t.num_rows or 0,
+             (t.num_bytes or 0) / 1e9, t.expires)
+    return True
+
+
+def materialize_or_reuse(cfg) -> str:
+    """Reuse the destination table when it exists (free) unless ingest.bigquery.requery is set (full scan)."""
+    dest = cfg.get("ingest.bigquery.destination_table")
+    if not dest:
+        raise RuntimeError("Set ingest.bigquery.destination_table (e.g. myproject.oncopatent.publications_onc)")
+    if not cfg.get("ingest.bigquery.requery", False) and table_exists(cfg, dest):
+        log.info("reusing %s: no query run (set ingest.bigquery.requery=true to re-scan the public table)", dest)
+        return dest
+    return materialize(cfg)
 
 
 def materialize(cfg) -> str:
     dest = cfg.get("ingest.bigquery.destination_table")
     if not dest:
         raise RuntimeError("Set ingest.bigquery.destination_table (e.g. myproject.oncopatent.publications_onc)")
-    cand = dest + "_families"
-    run_guarded(cfg, candidate_families_sql(cfg), destination=cand, label="candidate_families")
-    run_guarded(cfg, family_publications_sql(cfg, cand), destination=dest, label="family_publications")
+    # one job with pass 1 inlined: the light columns are scanned once (~440 GB at the default config),
+    # whereas materializing pass 1 separately would scan them twice (~690 GB in two jobs)
+    run_guarded(cfg, family_publications_sql(cfg), destination=dest, label="family_publications")
     return dest
 
 
@@ -163,13 +187,51 @@ def estimate(cfg) -> dict:
     return out
 
 
-def download(cfg, table: str, out_path) -> pd.DataFrame:
-    client, _ = _client(cfg)
-    df = client.list_rows(table).to_dataframe(create_bqstorage_client=True)
+def write_batches(batches, out_path, log_every: int = 100_000) -> int:
+    """Stream Arrow record batches into one parquet file without holding the table in memory.
+
+    Writes to ``<out>.partial`` and renames on success, so an interrupted download never looks complete.
+    """
+    import pyarrow.parquet as pq
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(out_path, index=False)
-    log.info("downloaded %d rows -> %s", len(df), out_path)
-    return df
+    tmp = out_path.with_name(out_path.name + ".partial")
+    writer, n, next_log = None, 0, log_every
+    try:
+        for b in batches:
+            if b.num_rows == 0:
+                continue
+            if writer is None:
+                writer = pq.ParquetWriter(tmp, b.schema, compression="zstd")
+            elif b.schema != writer.schema:
+                b = b.cast(writer.schema)
+            writer.write_batch(b)
+            n += b.num_rows
+            if n >= next_log:
+                log.info("downloaded %d rows ...", n)
+                next_log += log_every
+    finally:
+        if writer is not None:
+            writer.close()
+    if writer is None:
+        raise RuntimeError("download returned no rows")
+    os.replace(tmp, out_path)
+    return n
+
+
+def download(cfg, table: str, out_path) -> int:
+    """Stream the materialized table to ``out_path`` (parquet). Bounded memory: one batch at a time."""
+    client, _ = _client(cfg)
+    try:  # Storage Read API: fast; needs bigquery.readsessions.create (e.g. role BigQuery Read Session User)
+        from google.cloud import bigquery_storage
+
+        bqs = bigquery_storage.BigQueryReadClient(credentials=client._credentials)
+        n = write_batches(client.list_rows(table).to_arrow_iterable(bqstorage_client=bqs), out_path)
+    except Exception as e:  # noqa: BLE001 - missing lib/permission/API disabled: paged REST reads (slower, free)
+        log.warning("Storage Read API unavailable (%s); falling back to REST paging", str(e)[:300])
+        n = write_batches(client.list_rows(table, page_size=2000).to_arrow_iterable(), out_path)
+    log.info("downloaded %d rows -> %s", n, out_path)
+    return n
 
 
 if __name__ == "__main__":  # python -m oncopatent.ingest.bigquery [estimate|sql]

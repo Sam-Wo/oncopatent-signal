@@ -28,14 +28,17 @@ synthetic:
   alias_table_coverage: 0.7  # fraction of true corporate relationships present in the seed alias table
 
 ingest:
+  rows_per_bucket: 150000   # raw publications per processing bucket (bounded memory); families never span buckets
   bigquery:
-    project_id: null         # GCP billing project; env GOOGLE_CLOUD_PROJECT if null
+    project_id: oncopatent-signal  # GCP project that runs the queries; env GOOGLE_CLOUD_PROJECT overrides if this is null
     source_table: patents-public-data.patents.publications
-    destination_table: null  # e.g. myproject.oncopatent.publications_onc (materialize once; dataset must be in location US)
-    max_bytes_billed_gb: 400 # hard cap per query (BigQuery maximum_bytes_billed)
+    destination_table: oncopatent-signal.oncopatent.publications_onc  # materialized once; dataset must be in location US
+    max_bytes_billed_gb: 500 # hard cap per query (BigQuery maximum_bytes_billed); default ingest is one ~440 GB query
     include_claims: true     # claims_localized is the heaviest column we scan; false = abstracts only
     include_description: false  # description_localized is far larger still; off by default
     require_dry_run: true
+    billing: sandbox         # sandbox | on_demand. sandbox = no billing account (1 TB/month free, tables expire in 60 days): spend log records $0
+    requery: false           # false = reuse destination_table if it exists (no scan); true = re-run the ~440 GB query
     min_priority_date: 20000101
   cpc_prefixes:
     - A61P35          # antineoplastic agents
@@ -102,6 +105,7 @@ extract:
     max_validation_retries: 2
     max_backoff_retries: 6   # 429 / 529 / 5xx / connection errors, exponential backoff + retry-after
     max_usd: 25.0            # hard stop per stage run (API: real spend; claude_code: API-equivalent notional cost)
+    max_new_per_run: null    # chunked full runs: at most N families sent to the LLM per run (cache hits free); null = no cap
 
 link:
   sources: [ctgov, sec]      # pubmed optional

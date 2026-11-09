@@ -1,2 +1,10 @@
 date,item,category,estimated_gb,billed_gb,usd
 2026-11-08,development on local CPU (synthetic dataset),compute,0,0,0.00
+2026-11-08,family_publications (sandbox free tier; list-price equivalent $2.75),bigquery,440.48,440.48,0.00
+2026-11-08,"extraction pilot (real): 496 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 992 in + 2077237 cache-read + 660161 cache-write + 287591 out tokens; API-equivalent 0.2472 USD (notional)",llm,,,0.0000
+2026-11-08,"extraction full (real): 20 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 40 in + 80444 cache-read + 24412 cache-write + 12079 out tokens; API-equivalent 0.0099 USD (notional)",llm,,,0.0000
+2026-11-09,"extraction full (real): 6000 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 11988 in + 25146982 cache-read + 8635068 cache-write + 3602987 out tokens; API-equivalent 3.1335 USD (notional)",llm,,,0.0000
+2026-11-09,"extraction full (real): 6000 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 11982 in + 25140762 cache-read + 8796162 cache-write + 3620982 out tokens; API-equivalent 3.1626 USD (notional)",llm,,,0.0000
+2026-11-09,"extraction full (real): 6000 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 11990 in + 25425343 cache-read + 9204124 cache-write + 3564990 out tokens; API-equivalent 3.1885 USD (notional)",llm,,,0.0000
+2026-11-09,"extraction full (real): 6000 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 11978 in + 25131533 cache-read + 8731078 cache-write + 3538322 out tokens; API-equivalent 3.1131 USD (notional)",llm,,,0.0000
+2026-11-09,"extraction full (real): 6000 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 11988 in + 25152081 cache-read + 8677215 cache-write + 3585566 out tokens; API-equivalent 3.1302 USD (notional)",llm,,,0.0000

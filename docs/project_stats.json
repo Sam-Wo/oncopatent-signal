@@ -1,0 +1,195 @@
+{
+ "generated": "2026-11-08T21:25:59",
+ "code": {
+  "code_lines_nonblank": 21694,
+  "by_language": {
+   "Python": {
+    "files": 95,
+    "lines": 19628,
+    "nonblank": 16812
+   },
+   "TypeScript": {
+    "files": 28,
+    "lines": 3745,
+    "nonblank": 3511
+   },
+   "Markdown": {
+    "files": 28,
+    "lines": 3592,
+    "nonblank": 2937
+   },
+   "CSV (data)": {
+    "files": 7,
+    "lines": 2539,
+    "nonblank": 1898
+   },
+   "JSON": {
+    "files": 5,
+    "lines": 1438,
+    "nonblank": 1438
+   },
+   "CSS": {
+    "files": 1,
+    "lines": 1322,
+    "nonblank": 1276
+   },
+   "YAML": {
+    "files": 4,
+    "lines": 352,
+    "nonblank": 339
+   },
+   "Shell": {
+    "files": 3,
+    "lines": 57,
+    "nonblank": 53
+   },
+   "JavaScript": {
+    "files": 2,
+    "lines": 45,
+    "nonblank": 42
+   },
+   "TOML": {
+    "files": 1,
+    "lines": 35,
+    "nonblank": 28
+   },
+   "Notebook": {
+    "files": 1,
+    "lines": 25,
+    "nonblank": 24
+   },
+   "JSONL (data)": {
+    "files": 1,
+    "lines": 16,
+    "nonblank": 16
+   }
+  },
+  "code_lines_by_area": {
+   "src": 12242,
+   "web": 4829,
+   "tests": 2791,
+   "scripts": 1069,
+   "data": 739,
+   "deploy": 24
+  },
+  "n_tests": 199,
+  "git": {
+   "commits": 3,
+   "first": "2026-11-08T14:05:48+01:00",
+   "last": "2026-11-08T15:01:02+01:00"
+  }
+ },
+ "build": {
+  "transcript_files": 8,
+  "sessions": 1,
+  "human_prompts": 16,
+  "api_requests": 847,
+  "tokens": {
+   "requests": 847,
+   "input": 1792,
+   "output": 1375605,
+   "cache_read": 177615733,
+   "cache_write": 3182650
+  },
+  "tokens_total_processed": 182175780,
+  "by_model": {
+   "claude-opus-5-5": {
+    "requests": 847,
+    "input": 1792,
+    "output": 1375605,
+    "cache_read": 177615733,
+    "cache_write": 3182650
+   }
+  },
+  "subagent_share_of_output": 0.749,
+  "first_event": "2026-11-08T10:06:02.690000+00:00",
+  "last_event": "2026-11-08T20:25:59.355000+00:00",
+  "wall_hours": 10.33,
+  "active_hours": 5.0,
+  "cost_snapshots": [
+   {
+    "date": "2026-11-08",
+    "session": "0151669e (initial build + real-data run)",
+    "api_equivalent_usd": "81.65",
+    "note": "/cost at ~21:10: 3h50m API time, 10h02m wall; Opus 5.5 $81.43 + Haiku 5.5 $0.22"
+   }
+  ]
+ },
+ "data": {
+  "real": {
+   "raw_publications": 1949379,
+   "publications": 1949379,
+   "families": 387355,
+   "family_citation_edges": 1513346,
+   "extractions": 387355,
+   "trials": null,
+   "patent_trial_links": null,
+   "llm_cached_families": 496,
+   "bytes": {
+    "annotation": 425389,
+    "cache": 413831211,
+    "processed": 1718588552,
+    "raw": 2254227637
+   },
+   "ingest": {
+    "n_candidate_families": 392218,
+    "pubs_per_family_mean": 4.946219875824502,
+    "jurisdictions_mean": 3.0481367221282802,
+    "families_with_claims": 0.3108182416646229,
+    "priority_year_range": [
+     1976,
+     2026
+    ]
+   }
+  },
+  "synthetic": {
+   "raw_publications": 26497,
+   "publications": 26497,
+   "families": 5845,
+   "family_citation_edges": 26799,
+   "extractions": 5845,
+   "trials": 2643,
+   "patent_trial_links": 2811,
+   "llm_cached_families": 0,
+   "bytes": {
+    "annotation": 83137,
+    "cache": 22005,
+    "processed": 16365356,
+    "raw": 9746813
+   },
+   "ingest": {
+    "n_candidate_families": 6082,
+    "pubs_per_family_mean": 4.3633875106929,
+    "jurisdictions_mean": 3.5880239520958086,
+    "families_with_claims": 0.9998289136013687,
+    "priority_year_range": [
+     2000,
+     2024
+    ]
+   }
+  }
+ },
+ "spend": {
+  "usd_billed": 0.0,
+  "bigquery_gb_scanned": 440.5,
+  "llm_calls_logged": 496,
+  "llm_api_equivalent_usd": 0.2472,
+  "entries": 3
+ },
+ "pipeline": {
+  "minutes_by_log": {
+   "real_extract_pilot": {
+    "extract": 53.6
+   },
+   "real_ingest": {
+    "ingest": 20.6
+   }
+  }
+ },
+ "homelab": {
+  "host": "homelab",
+  "llm_cached_families": 496,
+  "chunks_ok": 0,
+  "last_cron_line": ""
+ }
+}

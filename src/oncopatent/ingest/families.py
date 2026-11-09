@@ -149,10 +149,16 @@ def build_families(pubs: pd.DataFrame, preference: list[str]) -> pd.DataFrame:
     return fam.sort_values("priority_date").reset_index(drop=True)
 
 
-def build_family_citations(pubs: pd.DataFrame, families: pd.DataFrame) -> pd.DataFrame:
-    """Publication-level citations -> family-level edges within the oncology subset."""
-    pub2fam = dict(zip(pubs["publication_number"], pubs["family_id"]))
-    keep = set(families["family_id"])
+def build_family_citations(pubs: pd.DataFrame, families: pd.DataFrame, pub2fam: dict | None = None,
+                           keep: set | None = None) -> pd.DataFrame:
+    """Publication-level citations -> family-level edges within the oncology subset.
+
+    ``pub2fam``/``keep`` let a caller process citing publications one bucket at a time while resolving
+    cited publications against the whole corpus.
+    """
+    if pub2fam is None:
+        pub2fam = dict(zip(pubs["publication_number"], pubs["family_id"]))
+    keep = set(families["family_id"]) if keep is None else keep
     rows = []
     for r in pubs[pubs["family_id"].isin(keep)].itertuples(index=False):
         for cited, cat in zip(r.cited_publications, r.cited_categories):

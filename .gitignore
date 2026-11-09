@@ -21,3 +21,10 @@ data/*/*.duckdb.wal
 data/fixture/
 reports/fixture/
 artifacts/
+
+# GCP service-account keys (never commit)
+*-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].json
+*service-account*.json
+gcp-key*.json
+logs/
+deploy/homelab/.env

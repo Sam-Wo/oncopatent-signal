@@ -14,6 +14,7 @@ still used). On the synthetic dataset every extractor is scored against the grou
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -23,7 +24,7 @@ import pandas as pd
 
 from oncopatent.config import REPO_ROOT
 from oncopatent.extract import costs, evaluate, rules
-from oncopatent.extract.llm import LLMExtractor, LLMSettings, llm_available
+from oncopatent.extract.llm import CHUNK_CAP, LLMExtractor, LLMSettings, llm_available
 from oncopatent.io import df_to_markdown, read_parquet, write_json, write_parquet, write_report
 
 log = logging.getLogger(__name__)
@@ -80,6 +81,62 @@ def run_rules(fams: pd.DataFrame, rcfg: rules.RulesConfig) -> tuple[list[dict], 
                         "borderline_targets": list(res.evidence["borderline_targets"]),
                         "target_scores": json.dumps(res.target_scores), "modality_scores": json.dumps(res.modality_scores)})
     return rows, pd.DataFrame(details)
+
+
+def _rules_key(fams: pd.DataFrame, rcfg: rules.RulesConfig) -> str:
+    """Identity of a rules pass: rules version + settings + the exact family texts."""
+    h = hashlib.sha256(f"{rules.RULES_VERSION}|{rcfg!r}".encode())
+    cols = [c for c in ("family_id", "title", "abstract", "claims") if c in fams.columns]
+    h.update(pd.util.hash_pandas_object(fams[cols].astype(str), index=False).to_numpy().tobytes())
+    return h.hexdigest()[:20]
+
+
+def run_rules_cached(fams: pd.DataFrame, rcfg: rules.RulesConfig, art: Path) -> tuple[list[dict], pd.DataFrame]:
+    """Rules on every family, reused across runs while families and rules are unchanged.
+
+    On the real corpus a rules pass takes ~40 min; chunked LLM runs would otherwise repeat it every time.
+    """
+    key = _rules_key(fams, rcfg)
+    rows_p, det_p, meta_p = art / "rules_rows.parquet", art / "rules_details.parquet", art / "rules_meta.json"
+    if rows_p.exists() and det_p.exists() and meta_p.exists():
+        try:
+            if json.loads(meta_p.read_text(encoding="utf-8")).get("key") == key:
+                log.info("rules results reused (%s, key %s)", rules.RULES_VERSION, key)
+                return pd.read_parquet(rows_p).to_dict("records"), pd.read_parquet(det_p)
+        except (OSError, json.JSONDecodeError):
+            pass
+    log.info("rules extractor (%s) on %d families ...", rules.RULES_VERSION, len(fams))
+    rule_rows, details = run_rules(fams, rcfg)
+    write_parquet(to_contract(rule_rows), rows_p)
+    write_parquet(details, det_p)
+    write_json({"key": key, "rules_version": rules.RULES_VERSION, "n_families": len(fams)}, meta_p)
+    return rule_rows, details
+
+
+def priority_order(family_ids: list[str], rule_rows: list[dict], fams: pd.DataFrame, seed: int) -> list[str]:
+    """Order for a full (chunked) LLM run: the families that matter most first.
+
+    Tier 0: the rules found a drug code or a target (drug programmes; these feed linking and labels).
+    Tier 1: English independent claims available (richest input).
+    Tier 2: the rest.
+    Within a tier the order is a seeded shuffle, so a partial run covers all years and assignees evenly.
+    """
+    rr = {r["family_id"]: r for r in rule_rows}
+    has_claims = dict(zip(fams["family_id"].astype(str), fams["claims"].notna())) if "claims" in fams else {}
+
+    def _len(v) -> int:  # lists, or numpy arrays when the rows come back from the parquet rules cache
+        return 0 if v is None else len(v)
+
+    def tier(f: str) -> int:
+        r = rr.get(f) or {}
+        if _len(r.get("drug_codes")) or _len(r.get("targets")):
+            return 0
+        return 1 if has_claims.get(f, False) else 2
+
+    ids = np.array(list(map(str, family_ids)))
+    shuffle = np.random.default_rng(seed).permutation(len(ids))
+    tiers = np.array([tier(f) for f in ids])
+    return ids[np.lexsort((shuffle, tiers))].tolist()
 
 
 def pilot_sample(family_ids: list[str], size: int, seed: int) -> list[str]:
@@ -196,13 +253,13 @@ def run(cfg, client=None) -> dict:
     art = paths.stage_artifacts("extract")
 
     # ---- 1. rules on everything (also the fallback and the hybrid router)
-    log.info("rules extractor (%s) on %d families ...", rules.RULES_VERSION, len(fams))
-    rule_rows, details = run_rules(fams, rcfg)
-    write_parquet(details, art / "rules_details.parquet")
+    rule_rows, details = run_rules_cached(fams, rcfg, art)
     conf = details.set_index("family_id")["confidence"]
 
     # ---- 2. LLM subset
     llm_ids, scope = select_llm_families(mode, fams.family_id.astype(str).tolist(), conf, cfg)
+    if scope.startswith("full"):
+        llm_ids = priority_order(llm_ids, rule_rows, fams, cfg.seed)
     frows = {r["family_id"]: r for r in _family_rows(fams)}
     llm_results: dict = {}
     llm_status = "not requested"
@@ -225,6 +282,9 @@ def run(cfg, client=None) -> dict:
         n_ok = sum(1 for r in llm_results.values() if r.valid)
         if has_key:
             llm_status = f"ran on {scope}: {n_ok}/{len(llm_ids)} valid"
+            left = sum(1 for r in llm_results.values() if r.error == CHUNK_CAP)
+            if left:
+                llm_status += f"; {left} not yet reached (chunk cap {settings.max_new_per_run})"
         elif n_ok:
             llm_status += f"; {n_ok} cached LLM extractions reused"
 
@@ -236,6 +296,8 @@ def run(cfg, client=None) -> dict:
         res = llm_results.get(fid)
         if res is not None and res.valid and res.extraction is not None:
             out_rows.append(_row(fid, res.extraction, llm_tag, settings.prompt_version, True))
+        elif res is not None and res.attempts > 0 and not res.valid and (res.error or "").startswith("model declined"):
+            out_rows.append(rr)  # usage-policy refusal: the rules values stand, unflagged
         elif res is not None and res.attempts > 0 and not res.valid:
             # LLM answered but never validated: keep the rules values, flag the row
             out_rows.append({**rr, "extractor": llm_tag, "prompt_version": settings.prompt_version, "valid": False})

@@ -210,6 +210,7 @@ class LLMSettings:
     backoff_max_s: float = 60.0
     timeout_s: float = 120.0
     max_usd: float | None = 25.0        # hard stop for one stage run (real spend, not cache hits)
+    max_new_per_run: int | None = None  # chunked runs: at most this many families sent to the LLM per run
     retry_invalid_cached: bool = False
     pricing: dict | None = None
     cli_binary: str = "claude"          # claude_code provider: CLI executable
@@ -267,6 +268,9 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+CHUNK_CAP = "chunk cap reached (extract.llm.max_new_per_run); continues in the next run"
+
+
 class LLMExtractor:
     def __init__(self, settings: LLMSettings, cache_dir: Path, client=None, sleep=time.sleep):
         self.s = settings
@@ -277,6 +281,7 @@ class LLMExtractor:
         self._sleep = sleep
         self._abort: str | None = None
         self._lock = threading.Lock()
+        self._started = 0  # families sent to the LLM this run (cache hits excluded)
         if client is None and settings.provider == "claude_code" and llm_available(settings):
             from oncopatent.extract.claude_cli import ClaudeCodeClient
 
@@ -402,6 +407,11 @@ class LLMExtractor:
             return LLMResult(family_id, None, False, False, 0, "no LLM provider available (cache-only mode)")
         if self._abort:
             return LLMResult(family_id, None, False, False, 0, self._abort)
+        if self.s.max_new_per_run is not None:
+            with self._lock:
+                if self._started >= int(self.s.max_new_per_run):
+                    return LLMResult(family_id, None, False, False, 0, CHUNK_CAP)
+                self._started += 1
 
         kwargs = self.request_kwargs(user)
         attempts, usages, raws, error, ext = 0, [], [], None, None
@@ -479,6 +489,8 @@ class LLMExtractor:
         out: dict[str, LLMResult] = {}
         rest = list(rows)
         t0 = time.time()
+        step = 100 if len(rows) <= 5000 else 500  # counted in new calls; cache hits and capped rows are not progress
+        new = 0
         # serial until the first real API call has written the shared system prompt to the prompt
         # cache (otherwise N workers would each pay the cache write); cache hits stay serial too
         while rest and self.meter.calls == 0 and not self._abort:
@@ -486,11 +498,17 @@ class LLMExtractor:
             out[r["family_id"]] = self._safe(r)
         with ThreadPoolExecutor(max_workers=max(1, int(self.s.max_concurrency))) as pool:
             futs = {pool.submit(self._safe, r): r["family_id"] for r in rest}
-            for i, fut in enumerate(as_completed(futs), 1):
-                out[futs[fut]] = fut.result()
-                if i % 100 == 0:
-                    log.info("LLM extraction %d/%d (%.0fs, %.4f USD so far)", len(out), len(rows), time.time() - t0,
-                             self.meter.usd)
+            for fut in as_completed(futs):
+                res = out[futs[fut]] = fut.result()
+                if res.cached or res.error == CHUNK_CAP:
+                    continue
+                new += 1
+                if new % step == 0:
+                    log.info("LLM extraction: %d new calls this run (%d/%d handled, %.0fs, %.4f USD so far)", new,
+                             len(out), len(rows), time.time() - t0, self.meter.usd)
         if self._abort:
             log.warning("LLM extraction stopped early: %s", self._abort)
+        if self.s.max_new_per_run is not None and self._started >= int(self.s.max_new_per_run):
+            left = sum(1 for r in out.values() if r.error == CHUNK_CAP)
+            log.info("chunk cap reached: %d families sent this run, %d left for later runs", self._started, left)
         return out
