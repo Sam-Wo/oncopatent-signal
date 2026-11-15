@@ -364,6 +364,11 @@ def run(cfg, client=None) -> dict:
         metrics["cd3_partner_rule"] = {"n_inferred": len(inf), "precision": float(
             np.mean([set(a) <= set(b) for a, b in zip(inf.inferred_targets, inf.true_targets)])) if len(inf) else None}
 
+    refused = sorted(f for f, r in llm_results.items() if (r.error or "").startswith("model declined"))
+    if refused:
+        answered = sum(1 for r in llm_results.values() if r.valid) + len(refused)
+        metrics["refusals"] = refusal_summary(refused, out, fams, answered)
+
     est_tokens = _estimate_tokens(settings, list(frows.values()))
     metrics["cost_model"] = build_cost_model(cfg, meter, est_tokens, len(out), hybrid_fraction)
 
@@ -379,6 +384,22 @@ def run(cfg, client=None) -> dict:
     write_report(paths.report("02_extraction.md"), "Milestone 2 — Extraction", _report_body(cfg, metrics, evals))
     return {k: metrics[k] for k in ("n_families", "extractor_mode", "llm_status", "extractor_counts", "valid_fraction")} | {
         "headline": evals.get("final", {}), "usd_per_1k_families": metrics["cost_model"]["real_text_scenarios"]["typical"]["usd_per_1k_families"]}
+
+
+# topics that the usage-policy classifier tends to block in oncology patents (toxin and virus engineering)
+REFUSAL_THEMES = {"toxin": r"toxin", "virus or viral vector": r"virus|viral", "vaccine": r"vaccin",
+                  "oncolytic": r"oncolytic", "mentions cancer or tumour": r"cancer|tumou?r|neoplas|carcinom"}
+
+
+def refusal_summary(refused: list[str], out: pd.DataFrame, fams: pd.DataFrame, answered: int, n_examples: int = 6) -> dict:
+    """What the model declined: count, rate among answered families, rules modality mix, theme shares, example titles."""
+    ids = set(refused)
+    txt = fams[fams.family_id.isin(ids)].sort_values("family_id")
+    t = (txt.title.fillna("") + " " + txt.abstract.fillna("")).str.lower()
+    return {"n": len(refused), "rate": len(refused) / max(answered, 1),
+            "rules_modality": out[out.family_id.isin(ids)].modality.value_counts().head(6).to_dict(),
+            "themes": {k: float(t.str.contains(pat, regex=True).mean()) for k, pat in REFUSAL_THEMES.items()},
+            "examples": [str(x) for x in txt.title.dropna().head(n_examples)]}
 
 
 def _estimate_tokens(settings: LLMSettings, rows: list[dict]) -> dict:
@@ -493,6 +514,21 @@ def _report_body(cfg, m: dict, evals: dict) -> str:
         lines += ["## LLM run", "", f"{u.get('calls', 0)} API calls, {u.get('cache_hits', 0)} cache hits, "
                   f"{u.get('failures', 0)} failures, {u.get('validation_retries', 0)} validation retries, "
                   f"{u.get('retries', 0)} backoffs; spend this run ${u.get('usd', 0):.4f}.", ""]
+    rf = m.get("refusals")
+    if rf:
+        lines += ["## Usage-policy refusals", "",
+                  f"The model's usage-policy classifier declined {rf['n']:,} families ({rf['rate']:.2%} of those the LLM "
+                  "answered). A refusal is cached once and never resent; those families keep their rules extraction "
+                  "(`extractor = rules`). The refused set is not a random sample: it is concentrated in toxin and virus "
+                  "engineering (dual-use biology), much of it only loosely oncology.", "",
+                  "Share of refused families whose title or abstract mentions: "
+                  + "; ".join(f"{k} {v:.0%}" for k, v in rf["themes"].items()) + ".", "",
+                  "Rules modality of the refused families: "
+                  + ", ".join(f"`{k}` {v:,}" for k, v in rf["rules_modality"].items()) + ".", "",
+                  "Consequence: LLM coverage is thinner for immunotoxins, toxin payloads and oncolytic or vector-based "
+                  "products, so modality and target counts in those classes lean on the rules. Tightening the oncology "
+                  "filter would remove most refusals at the source (many are non-oncology toxins and veterinary vaccines).",
+                  "", "Examples: " + "; ".join(f"\"{x}\"" for x in rf["examples"]) + ".", ""]
     sc = m["spotcheck"]
     lines += ["## Spot-check (hand annotation)", "",
               f"Sample file: `{sc['file']}` ({sc.get('n_rows', 0)} rows, {sc.get('n_annotated', 0)} annotated). "

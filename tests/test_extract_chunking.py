@@ -96,3 +96,14 @@ def test_rules_pass_is_reused_until_inputs_change(tmp_path, monkeypatch):
     fams.loc[1, "abstract"] = "A PD-1 antibody."
     xstage.run_rules_cached(fams, rcfg, tmp_path)
     assert calls == [2, 2]  # changed text invalidates the cache
+
+
+def test_refusal_summary_counts_rate_and_themes():
+    fams = pd.DataFrame({"family_id": ["a", "b", "c"],
+                         "title": ["Shiga toxin A subunit effector", "Oncolytic vaccinia virus", "A KRAS inhibitor"],
+                         "abstract": ["For cancer.", None, "For tumours."]})
+    out = pd.DataFrame({"family_id": ["a", "b", "c"], "modality": ["other", "vaccine", "small_molecule"]})
+    s = xstage.refusal_summary(["b", "a"], out, fams, answered=200)
+    assert s["n"] == 2 and s["rate"] == 0.01
+    assert s["themes"]["toxin"] == 0.5 and s["themes"]["oncolytic"] == 0.5 and s["themes"]["mentions cancer or tumour"] == 0.5
+    assert s["rules_modality"] == {"other": 1, "vaccine": 1} and s["examples"][0].startswith("Shiga")
