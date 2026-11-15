@@ -100,10 +100,68 @@ def _group_prior(df: pd.DataFrame, key: str, sig_cols: list[str] | None = None) 
     return pd.concat(res).reindex(df.index)
 
 
+# ----------------------------------------------------------------------------- claims (streamed for real data)
+def _claim_stats(text: str) -> dict:
+    allc, ind = split_claims(text), independent_claims(text)
+    words = [len(c.split()) for c in ind] or [np.nan]
+    return {"n_claims": float(len(allc)), "n_independent_claims": float(len(ind)),
+            "first_indep_claim_words": float(words[0]), "shortest_indep_claim_words": float(np.nanmin(words))}
+
+
+def _nonblank(s: pd.Series) -> pd.Series:
+    return s.map(lambda c: isinstance(c, str) and bool(c.strip()))
+
+
+def read_publications_light(path, columns: list[str]) -> pd.DataFrame:
+    """Publications without the (multi-GB) claims text, plus a ``has_claims`` flag.
+
+    The claims column is read one row group at a time, so peak memory stays at one row group of text."""
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    pf = pq.ParquetFile(path)
+    cols = [c for c in columns if c != "claims"]
+    df = pf.read(columns=cols).to_pandas()
+    if "claims" not in pf.schema_arrow.names:
+        df["has_claims"] = False
+        return df
+    flags = []
+    for i in range(pf.num_row_groups):
+        c = pf.read_row_group(i, columns=["claims"]).column("claims")
+        ok = pc.greater(pc.utf8_length(pc.utf8_trim_whitespace(c)), 0)
+        flags.append(pc.fill_null(ok, False).to_numpy(zero_copy_only=False))
+    df["has_claims"] = np.concatenate(flags) if flags else np.zeros(0, bool)
+    return df
+
+
+def streamed_claim_stats(path, wanted) -> pd.DataFrame:
+    """Claim statistics for the publications in ``wanted`` only, one row group of claims text at a time.
+    Returns a frame indexed by publication_number."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    want = pa.array(sorted({str(w) for w in wanted}), type=pa.string())
+    pf = pq.ParquetFile(path)
+    rows, idx = [], []
+    for i in range(pf.num_row_groups):
+        t = pf.read_row_group(i, columns=["publication_number", "claims"])
+        t = t.filter(pc.is_in(t.column("publication_number").cast(pa.string()), value_set=want))
+        for pn, txt in zip(t.column("publication_number").to_pylist(), t.column("claims").to_pylist()):
+            idx.append(pn)
+            rows.append(_claim_stats(txt))
+        log.debug("claim stats: row group %d/%d, %d publications so far", i + 1, pf.num_row_groups, len(idx))
+    out = pd.DataFrame(rows, index=pd.Index(idx, name="publication_number"))
+    return out[~out.index.duplicated()]
+
+
 # ----------------------------------------------------------------------------- publication-level (as of t*)
-def _publication_features(fam: pd.DataFrame, pubs: pd.DataFrame) -> pd.DataFrame:
-    p = pubs[["family_id", "publication_date", "country_code", "claims", "assignees", "cited_publications"]].merge(
-        fam[["family_id", "t_star"]], on="family_id", how="inner")
+def _publication_features(fam: pd.DataFrame, pubs: pd.DataFrame, claims_path=None) -> pd.DataFrame:
+    """``pubs`` either carries the ``claims`` text (in-memory/tests) or a ``has_claims`` flag plus
+    ``publication_number``; then claim statistics are streamed from ``claims_path``."""
+    cols = ["family_id", "publication_date", "country_code", "assignees", "cited_publications"]
+    cols += [c for c in ("publication_number", "claims", "has_claims") if c in pubs.columns]
+    p = pubs[cols].merge(fam[["family_id", "t_star"]], on="family_id", how="inner")
     p = p[p["publication_date"] <= p["t_star"]].sort_values(["family_id", "publication_date"])
     g = p.groupby("family_id", sort=False)
     out = pd.DataFrame({
@@ -114,15 +172,19 @@ def _publication_features(fam: pd.DataFrame, pubs: pd.DataFrame) -> pd.DataFrame
         "n_backward_citations_t": g["cited_publications"].agg(lambda s: len({c for lst in s for c in (lst if lst is not None else [])})),
     })
     # claims: earliest publication (by date) published by t* that carries English claims
-    first_claims = p[p["claims"].map(lambda c: isinstance(c, str) and bool(c.strip()))].groupby("family_id").first()["claims"]
-
-    def claim_stats(text: str) -> dict:
-        allc, ind = split_claims(text), independent_claims(text)
-        words = [len(c.split()) for c in ind] or [np.nan]
-        return {"n_claims": float(len(allc)), "n_independent_claims": float(len(ind)),
-                "first_indep_claim_words": float(words[0]), "shortest_indep_claim_words": float(np.nanmin(words))}
-
-    cs = pd.DataFrame([claim_stats(t) for t in first_claims], index=first_claims.index)
+    if "claims" in p.columns:
+        first_claims = p[_nonblank(p["claims"]).to_numpy(bool)].groupby("family_id").first()["claims"]
+        cs = pd.DataFrame([_claim_stats(t) for t in first_claims], index=first_claims.index)
+    else:
+        if claims_path is None or "publication_number" not in p.columns:
+            raise ValueError("publications without claims text need publication_number + claims_path")
+        first_pub = p[p["has_claims"].to_numpy(bool)].groupby("family_id", sort=False)["publication_number"].first()
+        stats = streamed_claim_stats(claims_path, first_pub.to_numpy())
+        cs = stats.reindex(first_pub.astype(str).to_numpy())
+        cs.index = first_pub.index
+    if cs.empty:
+        cs = pd.DataFrame(columns=["n_claims", "n_independent_claims", "first_indep_claim_words",
+                                   "shortest_indep_claim_words"], dtype=float)
     # assignees as of t*
     ass = g["assignees"].agg(lambda s: list(dict.fromkeys(a for lst in s for a in (lst if lst is not None else []))))
     first_ass = g["assignees"].agg(lambda s: next((lst[0] for lst in s if lst is not None and len(lst)), None))
@@ -201,28 +263,36 @@ def load_embeddings(paths, tag: str) -> tuple[pd.Series, np.ndarray]:
 
 
 def _embedding_features(fam: pd.DataFrame, ids: pd.Series, vec: np.ndarray, topk: int = 10,
-                        chunk: int = 1024) -> pd.DataFrame:
+                        chunk: int = 512) -> pd.DataFrame:
+    """Similarity to visible prior families. Rows are processed in priority order, so each chunk is only
+    compared with the prefix of strictly earlier families (about half the work of a full n x n pass, and
+    peak memory ~ chunk x n float32)."""
     pos = pd.Series(np.arange(len(ids)), index=ids.values)
     f = fam[fam["family_id"].isin(pos.index)]
-    idx = pos.loc[f["family_id"]].to_numpy()
-    V = vec[idx]
+    order = np.argsort(f["_prio"].to_numpy(), kind="stable")
+    f = f.iloc[order]
+    V = np.ascontiguousarray(vec[pos.loc[f["family_id"]].to_numpy()], dtype=np.float32)
     prio, fpub, ts = f["_prio"].to_numpy(), f["_fpub"].to_numpy(), f["_tstar"].to_numpy()
     n = len(f)
     mx, mean, top = np.full(n, np.nan), np.full(n, np.nan), np.full(n, np.nan)
     for a in range(0, n, chunk):
         b = min(n, a + chunk)
-        S = V[a:b] @ V.T
-        m = (prio[None, :] < prio[a:b, None]) & (fpub[None, :] <= ts[a:b, None])
+        J = int(np.searchsorted(prio, prio[b - 1], side="left"))  # j < J  <=>  prio[j] < max prio of the chunk
+        if J == 0:
+            continue
+        S = V[a:b] @ V[:J].T
+        m = (prio[None, :J] < prio[a:b, None]) & (fpub[None, :J] <= ts[a:b, None])
         cnt = m.sum(1)
-        Sm = np.where(m, S, -np.inf)
-        mx[a:b] = np.where(cnt > 0, Sm.max(1), np.nan)
-        mean[a:b] = np.where(cnt > 0, np.where(m, S, 0).sum(1) / np.maximum(cnt, 1), np.nan)
-        k = min(topk, S.shape[1])
-        part = -np.partition(-Sm, k - 1, axis=1)[:, :k]
+        has = cnt > 0
+        S[~m] = -np.inf
+        mx[a:b] = np.where(has, S.max(1), np.nan)
+        mean[a:b] = np.where(has, np.where(m, S, 0).sum(1, dtype=np.float64) / np.maximum(cnt, 1), np.nan)
+        k = min(topk, J)
+        part = -np.partition(-S, k - 1, axis=1)[:, :k] if k < J else S
         part = np.where(np.isfinite(part), part, np.nan)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)  # rows with no visible prior family
-            top[a:b] = np.where(cnt > 0, np.nanmean(part, axis=1), np.nan)
+            top[a:b] = np.where(has, np.nanmean(part, axis=1), np.nan)
     return pd.DataFrame({"emb_max_sim_prior": mx, "emb_mean_sim_prior": mean, f"emb_top{topk}_sim_prior": top},
                         index=f.index).reindex(fam.index)
 
@@ -231,8 +301,11 @@ def _embedding_features(fam: pd.DataFrame, ids: pd.Series, vec: np.ndarray, topk
 def compute_features(families: pd.DataFrame, publications: pd.DataFrame, citations: pd.DataFrame,
                      extractions: pd.DataFrame, links: pd.DataFrame, horizon_months: int,
                      min_link_confidence: float = 0.5,
-                     embeddings: tuple[pd.Series, np.ndarray] | None = None) -> pd.DataFrame:
-    """Feature table (one row per family). See module docstring for the as-of rules."""
+                     embeddings: tuple[pd.Series, np.ndarray] | None = None, claims_path=None) -> pd.DataFrame:
+    """Feature table (one row per family). See module docstring for the as-of rules.
+
+    ``publications`` may omit the claims text if it carries ``has_claims`` and ``publication_number``
+    (see ``read_publications_light``); claim statistics are then streamed from ``claims_path``."""
     fam = families[["family_id", "priority_date"]].copy()
     fam["priority_date"] = pd.to_datetime(fam["priority_date"])
     fam["priority_year"] = fam["priority_date"].dt.year.astype("int64")
@@ -244,7 +317,7 @@ def compute_features(families: pd.DataFrame, publications: pd.DataFrame, citatio
     fam["_fpub"] = _days(fam["family_id"].map(first_pub))
     fam = fam.reset_index(drop=True)
 
-    pf = _publication_features(fam, pubs)
+    pf = _publication_features(fam, pubs, claims_path)
     fam = fam.join(pf, on="family_id")
     fam = fam.join(_citation_features(fam, citations), on="family_id")
     for c in ("family_size_t", "n_jurisdictions_t", "has_ep_t", "has_wo_t", "n_backward_citations_t"):

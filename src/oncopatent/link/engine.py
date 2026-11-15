@@ -175,12 +175,28 @@ class _UnionFind:
 
 
 # ----------------------------------------------------------------------------- families
-def family_features(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolver: EntityResolver) -> pd.DataFrame:
+def _tokens(texts: pd.Series, vocab: set | None, chunk: int = 20_000) -> list[frozenset]:
+    """Token sets for the intervention-name bridge, ``chunk`` texts at a time. With ``vocab`` only tokens
+    in it are kept (the record names), which keeps memory flat on large corpora."""
+    out: list[frozenset] = []
+    for a in range(0, len(texts), chunk):
+        words = texts.iloc[a:a + chunk].str.lower().str.findall(r"[a-z][a-z0-9\-]{5,}")
+        if vocab is None:
+            out.extend(frozenset(name_key(w) for w in ws) for ws in words)
+        else:
+            out.extend(frozenset(k for k in (name_key(w) for w in set(ws)) if k in vocab) for ws in words)
+    return out
+
+
+def family_features(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolver: EntityResolver,
+                    token_vocab: set | None = None) -> pd.DataFrame:
     """One row per family: priority_date, assignee entities (+ match scores), targets, primary target,
-    modality, development-code keys, and a token set of the text for the intervention-name bridge."""
+    modality, development-code keys, and a token set of the text for the intervention-name bridge
+    (restricted to ``token_vocab`` when given: tokens are only ever compared with record names)."""
     f = fams[["family_id", "priority_date", "assignees", "title", "abstract", "claims"]].copy()
     f["assignees"] = f["assignees"].apply(_as_list)
     texts = (f["title"].fillna("") + " . " + f["abstract"].fillna("") + " . " + f["claims"].fillna(""))
+    f = f.drop(columns=["abstract", "claims"]).assign(abstract=None, claims=None)
     if extractions is not None and len(extractions):
         ex = extractions.set_index("family_id")
         f["targets"] = f["family_id"].map(ex["targets"]).apply(_as_list)
@@ -204,8 +220,8 @@ def family_features(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolv
     f["targets"] = [list(dict.fromkeys(([p] if p else []) + list(ts))) for p, ts in zip(f["primary_target"], f["targets"])]
     f["modality"] = f["modality"].where(f["modality"].notna() & (f["modality"] != ""), None)
     f["code_keys"] = codes.apply(lambda cs: list(dict.fromkeys(code_key(c) for c in cs if code_key(c))))
-    f["tokens"] = texts.str.lower().str.findall(r"[a-z][a-z0-9\-]{5,}").apply(
-        lambda ws: frozenset(name_key(w) for w in ws))
+    f["tokens"] = _tokens(texts, token_vocab)
+    del texts
     res = resolver.resolve_all([a for lst in f["assignees"] for a in lst])
     f["assignee_entities"] = f["assignees"].apply(
         lambda lst: tuple(dict.fromkeys((res[a].entity_id, res[a].match_score) for a in lst if a in res)))
@@ -336,17 +352,31 @@ def generate_candidates(fam: pd.DataFrame, rec: pd.DataFrame, resolver: EntityRe
         rt = rec[rec["modality"].notna()].assign(rix=lambda d: d.index)[["rix", "targets", "modality"]].explode("targets").dropna()
         rt["tm"] = rt["targets"] + "|" + rt["modality"]
         parts.append(ft[["family_id", "tm"]].merge(rt[["rix", "tm"]], on="tm")[["family_id", "rix"]].assign(via="target_modality"))
-    pairs = pd.concat(parts, ignore_index=True)
-    if pairs.empty:
-        return pairs.assign(lag_years=[])
-    pairs = pairs.groupby(["family_id", "rix"], sort=False)["via"].agg(lambda v: "+".join(sorted(set(v)))).reset_index()
-    prio = pairs["family_id"].map(fam.set_index("family_id")["priority_date"])
-    lag = (rec.loc[pairs["rix"], "record_date"].to_numpy() - prio.to_numpy()) / np.timedelta64(1, "D") / 365.25
-    pairs["lag_years"] = lag
-    keep = (pairs["lag_years"] > 0) & (pairs["lag_years"] <= max_lag_years)
-    log.info("candidates: %d blocked pairs (%d sponsor, %d code, %d name, %d target+modality) -> %d after time gate",
-             len(pairs), len(by_ent), len(by_code), len(by_name), len(parts[3]) if use_target_modality else 0, int(keep.sum()))
-    return pairs[keep].reset_index(drop=True)
+    n_blocked = {"sponsor": len(by_ent), "code": len(by_code), "name": len(by_name),
+                 "target_modality": len(parts[3]) if use_target_modality else 0}
+    # time gate per block before aggregation (large corpora: most blocked pairs fail it)
+    prio_of = fam.set_index("family_id")["priority_date"]
+    rdate = rec["record_date"]
+    gated = []
+    for p in parts:
+        if p.empty:
+            continue
+        lag = (rdate.loc[p["rix"]].to_numpy() - p["family_id"].map(prio_of).to_numpy()) / np.timedelta64(1, "D") / 365.25
+        ok = (lag > 0) & (lag <= max_lag_years)
+        gated.append(p.loc[ok].assign(lag_years=lag[ok]))
+    if not gated or all(g.empty for g in gated):
+        return pd.DataFrame(columns=["family_id", "rix", "via", "lag_years"])
+    pairs = pd.concat(gated, ignore_index=True)
+    # via = "+".join(sorted(set(reasons))), via a bitmask (fast on tens of millions of pairs)
+    names = sorted(pairs["via"].unique())
+    bit = {v: 1 << i for i, v in enumerate(names)}
+    pairs["_b"] = pairs["via"].map(bit).astype("int64")
+    pairs = pairs.drop_duplicates(["family_id", "rix", "_b"])
+    agg = pairs.groupby(["family_id", "rix"], sort=False).agg(_b=("_b", "sum"), lag_years=("lag_years", "first")).reset_index()
+    label = {m: "+".join(v for v in names if m & bit[v]) for m in agg["_b"].unique()}
+    agg["via"] = agg["_b"].map(label)
+    log.info("candidates: %s blocked pairs -> %d after time gate", n_blocked, len(agg))
+    return agg[["family_id", "rix", "via", "lag_years"]]
 
 
 # ----------------------------------------------------------------------------- scoring

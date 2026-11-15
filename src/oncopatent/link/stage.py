@@ -29,6 +29,8 @@ from oncopatent.link.sources import (
 )
 
 log = logging.getLogger(__name__)
+# what linking reads from families.parquet (skips independent_claims, inventors, ...)
+FAM_COLUMNS = ["family_id", "priority_date", "assignees", "title", "abstract", "claims"]
 
 
 def link_cfg(cfg) -> dict:
@@ -92,7 +94,7 @@ def _write_tables(paths, trials, sec, resolver, fam, rec) -> None:
 def run(cfg) -> dict:
     paths = cfg.paths.ensure()
     lc = link_cfg(cfg)
-    fams = read_parquet(paths.families)
+    fams = read_parquet(paths.families) if cfg.is_synthetic else read_parquet(paths.families, columns=FAM_COLUMNS)
     ex = load_extractions(paths)
     out_dir = paths.stage_artifacts("link")
     if cfg.is_synthetic:
@@ -105,19 +107,29 @@ def run(cfg) -> dict:
             return _finish_synthetic(cfg, paths, lc, cands, fams, fam, rec, out_dir)
         model = {"weights": dict(lc["weights"]), "time_prior": lc["time_prior"], "source": "hand_set"}
         return _finish_plain(cfg, paths, lc, cands, model, out_dir)
-    # ---- real: live sources
-    from oncopatent.link.live import collect_records
-
+    # ---- real: live sources (bulk download + local blocking, or per-family live queries)
     resolver = make_resolver(cfg, paths.aliases_file)
-    fam = engine.family_features(fams, ex, resolver)
     ctgov = CTGovSource(paths.cache / "ctgov", lc["ctgov"]["base_url"], int(lc["ctgov"].get("page_size", 100)),
                         float(lc["ctgov"].get("min_interval_s", 0.25)))
     edgar = EdgarFTSSource(paths.cache / "sec", lc["sec"]["efts_url"], lc["sec"].get("user_agent"),
                            float(lc["sec"].get("min_interval_s", 0.15))) if "sec" in lc.get("sources", []) else None
-    trials, sec, qlog = collect_records(fam, resolver, ctgov, edgar, float(lc.get("max_trial_lag_years", 12)),
-                                        int((lc.get("live") or {}).get("max_pages", 3)))
+    mode = str(lc.get("retrieval", "bulk"))
+    if mode == "bulk":
+        from oncopatent.link.bulk import collect_bulk
+
+        fam, trials, sec, qlog = collect_bulk(fams, ex, resolver, ctgov, edgar, lc.get("bulk") or {}, cfg.as_of)
+    elif mode == "live":
+        from oncopatent.link.live import collect_records
+
+        fam = engine.family_features(fams, ex, resolver)
+        trials, sec, qlog = collect_records(fam, resolver, ctgov, edgar, float(lc.get("max_trial_lag_years", 12)),
+                                            int((lc.get("live") or {}).get("max_pages", 3)))
+    else:
+        raise ValueError(f"link.retrieval must be bulk or live, got {mode!r}")
+    del fams
     rec = engine.records_frame(trials, sec, resolver)
-    pairs = engine.generate_candidates(fam, rec, resolver, float(lc.get("max_trial_lag_years", 12)))
+    pairs = engine.generate_candidates(fam, rec, resolver, float(lc.get("max_trial_lag_years", 12)),
+                                       bool(lc.get("use_target_modality_block", True)))
     model = scoring_model(cfg)
     lc_run = {**lc, "time_prior": model["time_prior"]}
     if lc.get("ctgov_sponsor_is_current"):

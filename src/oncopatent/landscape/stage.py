@@ -24,6 +24,8 @@ from oncopatent.landscape.whitespace import build_whitespace
 from oncopatent.vocab import MODALITY_LABELS, TARGETS
 
 log = logging.getLogger(__name__)
+FAM_COLUMNS = ["family_id", "title", "abstract", "assignee_primary", "priority_date", "priority_year",
+               "earliest_publication_date", "cpc_main", "assignees"]
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -87,7 +89,8 @@ def run(cfg) -> dict:
     method = str(lc.get("emergence_method", "poisson_slope"))
     lag_mode = str(lc.get("lag_handling", "exclude"))
 
-    fams = read_parquet(paths.families)
+    # real data: skip the claims text (GBs); the landscape reads titles/abstracts and dates only
+    fams = read_parquet(paths.families) if cfg.is_synthetic else read_parquet(paths.families, columns=FAM_COLUMNS)
     fams["family_id"] = fams["family_id"].astype(str)
     fams = fams.sort_values("family_id").reset_index(drop=True)
     ids = fams["family_id"].tolist()

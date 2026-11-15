@@ -176,6 +176,52 @@ def load_alias_table(path: str | Path | None) -> pd.DataFrame:
     return df[cols].reset_index(drop=True)
 
 
+class _SortedKeyIndex:
+    """Exact, fast equivalent of ``process.extractOne(key, keys, scorer=fuzz.token_sort_ratio,
+    score_cutoff=T)`` over a growing list of keys (insertion order kept for ties).
+
+    token_sort_ratio is ``fuzz.ratio`` on the token-sorted strings, so each key is sorted once on
+    insertion. ratio = 100 * (1 - d / (la + lb)) with Indel distance d >= |la - lb|, so a score >= T
+    is only possible for |la - lb| <= e * (la + lb), e = 1 - T/100: only those length buckets are
+    searched. With ~200k distinct assignee names this turns hours of re-sorting into seconds."""
+
+    def __init__(self):
+        self._buckets: dict[int, tuple[list[str], list[str], list[int]]] = {}
+        self._n = 0
+
+    @staticmethod
+    def _sort(s: str) -> str:
+        return " ".join(sorted(s.split()))
+
+    def add(self, key: str) -> None:
+        s = self._sort(key)
+        keys, sorted_, order = self._buckets.setdefault(len(s), ([], [], []))
+        keys.append(key)
+        sorted_.append(s)
+        order.append(self._n)
+        self._n += 1
+
+    def best(self, key: str, threshold: float) -> tuple[str, float] | None:
+        s = self._sort(key)
+        la = len(s)
+        e = max(0.0, 1.0 - float(threshold) / 100.0)
+        lo = int((la * (1 - e)) // (1 + e)) - 1 if e < 1 else 0
+        hi = int(-(-la * (1 + e) // (1 - e))) + 1 if e < 1 else max(self._buckets, default=0)
+        best: tuple[float, int, str] | None = None  # (score, -insertion index, key)
+        for L in range(max(0, lo), hi + 1):
+            b = self._buckets.get(L)
+            if not b:
+                continue
+            hit = process.extractOne(s, b[1], scorer=fuzz.ratio, score_cutoff=threshold)
+            if hit is None:
+                continue
+            _, score, i = hit
+            cand = (float(score), -b[2][i], b[0][i])
+            if best is None or cand[:2] > best[:2]:
+                best = cand
+        return (best[2], best[0]) if best else None
+
+
 class EntityResolver:
     """Resolve raw company strings to entities and answer affiliation queries."""
 
@@ -191,6 +237,7 @@ class EntityResolver:
         self._ambiguous: set[str] = set()  # normalised keys claimed by two identity entities (MERCK)
         self._core: dict[str, set[str]] = {}  # core key -> entity ids (alias table)
         self._new_core: dict[str, str] = {}  # core key -> E:... entity (names outside the alias table)
+        self._new_index = _SortedKeyIndex()  # the same keys, in insertion order, for fast fuzzy lookup
         self._edges: dict[str, list[Edge]] = {}
         self._cache: dict[str, Resolution] = {}
         self._build()
@@ -279,13 +326,19 @@ class EntityResolver:
         if key in self._new_core:
             eid = self._new_core[key]
             return Resolution(raw, eid, self.names.get(eid, raw), "new", 1.0)
-        hit = self._fuzzy(key, list(self._new_core))
+        hit = None
+        if len(key) >= self.min_fuzzy_len:
+            hit = self._new_index.best(key, self.threshold)
+            if hit is not None and len(hit[0]) < self.min_fuzzy_len:
+                hit = None
         if hit:
             eid = self._new_core[hit[0]]
             self._new_core[key] = eid
+            self._new_index.add(key)
             return Resolution(raw, eid, self.names.get(eid, raw), "fuzzy", hit[1] / 100.0)
         eid = f"E:{key}"
         self._new_core[key] = eid
+        self._new_index.add(key)
         self.names.setdefault(eid, str(raw).strip())
         return Resolution(raw, eid, self.names[eid], "new", 1.0)
 

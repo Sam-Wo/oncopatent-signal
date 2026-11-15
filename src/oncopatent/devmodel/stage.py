@@ -24,6 +24,7 @@ from oncopatent.devmodel.features import (
     feature_columns,
     leaky_features,
     load_embeddings,
+    read_publications_light,
     rep_publication_after_tstar,
     t_star,
 )
@@ -41,6 +42,8 @@ log = logging.getLogger(__name__)
 
 PUB_COLUMNS = ["publication_number", "family_id", "country_code", "publication_date", "claims", "assignees",
                "cited_publications"]
+# families.parquet also holds the full claims text (GBs on real data); the model needs none of it
+FAM_COLUMNS = ["family_id", "priority_date", "n_jurisdictions", "rep_publication_number"]
 EMB_COLUMNS = ("emb_max_sim_prior", "emb_mean_sim_prior", "emb_top10_sim_prior")
 MAIN = "xgb_binary_weighted"
 
@@ -87,8 +90,12 @@ def run(cfg) -> dict:
     min_conf = float(cfg["labels"]["min_link_confidence"])
     art = paths.stage_artifacts("devmodel")
 
-    fams = read_parquet(paths.families)
-    pubs = read_parquet(paths.publications, columns=PUB_COLUMNS)
+    fams = read_parquet(paths.families, columns=FAM_COLUMNS)
+    # claims text stays on disk: a has_claims flag here, statistics streamed per row group in compute_features
+    if not paths.publications.exists():
+        raise FileNotFoundError(f"{paths.publications} not found - run the upstream stage first (ingest)")
+    pubs = read_publications_light(paths.publications, PUB_COLUMNS)
+    log.info("publications: %d rows, %d with claims (claims text streamed)", len(pubs), int(pubs["has_claims"].sum()))
     cites = read_parquet(paths.family_citations)
     ex = read_parquet(paths.extractions)
     links = read_parquet(paths.links)
@@ -102,7 +109,7 @@ def run(cfg) -> dict:
     emb = load_embeddings(paths, tag) if tag else None
     log.info("embeddings for novelty features: %s (%s)", tag, tag_reason) if tag else log.info(
         "embedding novelty skipped: %s", tag_reason)
-    feats = compute_features(fams, pubs, cites, ex, links, H, min_conf, emb)
+    feats = compute_features(fams, pubs, cites, ex, links, H, min_conf, emb, claims_path=paths.publications)
     write_parquet(feats, paths.features(N))
     F = feature_columns(feats)
     df = feats.merge(labels[["family_id", "status", "tier"]], on="family_id", how="left")

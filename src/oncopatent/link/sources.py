@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -313,6 +314,7 @@ class _HTTP:
         self.retries = retries
         self.offline = offline or os.environ.get("ONCO_OFFLINE") == "1"
         self._last = 0.0
+        self._lock = threading.Lock()
         self.n_requests = 0
         self.n_cache_hits = 0
 
@@ -332,10 +334,11 @@ class _HTTP:
 
         delay = 1.0
         for attempt in range(self.retries):
-            wait = self.min_interval - (time.monotonic() - self._last)
-            if wait > 0:
-                time.sleep(wait)
-            self._last = time.monotonic()
+            with self._lock:  # threads share one rate limit: request *starts* are min_interval apart
+                wait = self.min_interval - (time.monotonic() - self._last)
+                if wait > 0:
+                    time.sleep(wait)
+                self._last = time.monotonic()
             try:
                 r = requests.get(url, params=params, headers=self.headers, timeout=self.timeout)
                 self.n_requests += 1
@@ -374,8 +377,9 @@ class CTGovSource:
 
     def search(self, spons: str | None = None, intr: str | None = None, term: str | None = None,
                cond: str | None = None, max_pages: int = 5, sort: str | None = None,
-               start_range: tuple[str, str] | None = None) -> list[dict]:
-        params = {"pageSize": self.page_size, "fields": self.FIELDS, "countTotal": "true"}
+               start_range: tuple[str, str] | None = None, fields: str | None = None,
+               page_size: int | None = None) -> list[dict]:
+        params = {"pageSize": int(page_size or self.page_size), "fields": fields or self.FIELDS, "countTotal": "true"}
         if start_range:  # only studies starting inside the link time window (ISO dates)
             params["filter.advanced"] = f"AREA[StartDate]RANGE[{start_range[0]},{start_range[1]}]"
         if sort:  # e.g. "StartDate:asc" - earliest trials first when the page budget is limited

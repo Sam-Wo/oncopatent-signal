@@ -55,6 +55,14 @@ Everything is computed as of `t* = priority + devmodel.feature_horizon_months`. 
   `finetuned` encoder is never used (`devmodel.embedding_tag: auto`). If no embeddings exist, the
   features are skipped with a log line.
 
+**Memory at corpus scale.** The stage never loads the claims text: `read_publications_light` reads the
+publication metadata plus a `has_claims` flag (claims read one Parquet row group at a time), the
+earliest claims-bearing publication by t* is chosen per family, and `streamed_claim_stats` computes
+claim statistics for just those publications, again one row group at a time. On the real corpus
+(1.95M publications, 3.2 GB of claims) this pass peaks at 1.9 GB and takes under 3 minutes. The
+embedding-novelty pass sorts families by priority and compares each chunk only with the strictly
+earlier prefix (peak ~ chunk x n float32). Tests check both against the in-memory / brute-force versions.
+
 ## Model (`oncopatent.devmodel.train`, `.stage`)
 
 - **Split:** train = priority year < `test_from_year`, test = labelled years >= it. Early stopping and a

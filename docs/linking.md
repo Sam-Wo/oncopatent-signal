@@ -7,8 +7,9 @@ acquisitions are handled, the evaluation design and the known limitations. The n
 
 ```
 python -m oncopatent run link                 # synthetic: local sources + seed alias table + evaluation
-python -m oncopatent run link --set project.dataset=real   # live CT.gov / EDGAR, data/aliases/company_aliases.csv
+python -m oncopatent run link --set project.dataset=real   # bulk CT.gov + lean EDGAR, data/aliases/company_aliases.csv
 python -m oncopatent.link.gold                # real gold-set evaluation (live, cached)
+python -m oncopatent.link.gold --retrieval bulk   # same, with the corpus-scale retrieval of the real stage
 python -m oncopatent.link.gold --offline      # same, replayed from data/real/cache/ only
 ```
 
@@ -19,7 +20,8 @@ Code: `src/oncopatent/link/`
 | `sources.py` | `LocalTrialSource`, `LocalSECSource`, `CTGovSource` (API v2), `EdgarFTSSource`; normalisers into the `trials` / `sec_filings` contracts |
 | `entities.py` | company-name normalisation, alias table, fuzzy matching, affiliation graph, `company_entities` |
 | `engine.py` | family features, record programs, blocked candidate generation, component scores, logistic confidence, weight fitting |
-| `live.py` | candidate retrieval from the live registries for a set of families |
+| `live.py` | per-family candidate retrieval from the live registries (gold-set scale) |
+| `bulk.py` | corpus-scale retrieval: every oncology CT.gov study once + lean EDGAR pass (real stage default) |
 | `evaluate.py` | synthetic evaluation (truth tables are read only here) |
 | `gold.py` | real gold-set evaluation (`python -m oncopatent.link.gold`) |
 | `stage.py` | `run(cfg)` |
@@ -34,6 +36,19 @@ opaque page token, so reruns are reproducible offline. Both live sources are rat
 requests/s, and EDGAR to at most 10 requests/s with a contact User-Agent from `ONCO_SEC_USER_AGENT`.
 Both retry with exponential backoff on 429 and 5xx responses. Live CT.gov queries are restricted to
 studies that start inside the link window (`filter.advanced=AREA[StartDate]RANGE[...]`), oldest first.
+
+**Retrieval at corpus scale (`link.retrieval: bulk`, the real-stage default).** The per-family live
+queries above are keyed on each family's own time window, so ~390k families would need millions of
+requests. The real stage therefore downloads every CT.gov study matching the oncology condition query
+(start year 2000 to the as-of year, one year per slice, 1000 per page; ~123k studies in ~130 requests,
+~450 MB cached) and lets the blocked engine (1.4) do the matching locally, as on the synthetic data.
+EDGAR keeps only the queries that scale with codes and companies rather than families: one per
+distinct development code, and one per (target or modality phrase, filer CIK) for assignees whose
+alias-table affiliates have CIKs, each over 2001 to as-of in 5-year periods. The live path's per-family
+`"<assignee>" "<target>"` fallback is dropped. Trials outside the oncology condition query (for example
+a cancer drug run first in a non-oncology indication) are no longer retrieved. On the gold set this
+changes end-to-end F1 from 0.842 (live) to 0.831 (bulk; one extra false positive) while retrieval
+recall of the positives rises from 0.89 to 0.95 (`reports/real/03_linking_gold_bulk.md`).
 
 Record-side features are extracted with `oncopatent.textmatch`:
 

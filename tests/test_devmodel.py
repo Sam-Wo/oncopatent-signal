@@ -15,6 +15,7 @@ from oncopatent.devmodel.features import (
     compute_features,
     feature_columns,
     leaky_features,
+    read_publications_light,
     t_star,
 )
 from oncopatent.devmodel.train import temporal_split, time_val_split
@@ -257,6 +258,38 @@ def test_embedding_similarity_only_to_earlier_visible_families(world):
     f = _features(world, (ids, v))
     assert f.loc[ids.iloc[-1], "emb_max_sim_prior"] == pytest.approx(1.0, abs=1e-5)
     assert f.loc[ids.iloc[0], "emb_max_sim_prior"] != pytest.approx(1.0, abs=1e-3)
+
+
+def test_embedding_features_match_bruteforce(world):
+    ids, v = _emb(world)
+    f = _features(world, (ids, v))
+    fam = world["families"].set_index("family_id")
+    pubs = world["publications"]
+    prio = pd.to_datetime(fam["priority_date"])
+    ts = t_star(prio, H)
+    fpub = pubs.groupby("family_id")["publication_date"].min()
+    vv = v / np.linalg.norm(v, axis=1, keepdims=True)
+    pos = {fid: i for i, fid in enumerate(ids)}
+    for fid in list(ids.iloc[::37]):
+        vis = [j for j in ids if prio[j] < prio[fid] and j in fpub.index and fpub[j] <= ts[fid]]
+        if not vis:
+            assert np.isnan(f.loc[fid, "emb_max_sim_prior"])
+            continue
+        sims = np.array([vv[pos[fid]] @ vv[pos[j]] for j in vis])
+        assert f.loc[fid, "emb_max_sim_prior"] == pytest.approx(sims.max(), abs=1e-5)
+        assert f.loc[fid, "emb_mean_sim_prior"] == pytest.approx(sims.mean(), abs=1e-5)
+        assert f.loc[fid, "emb_top10_sim_prior"] == pytest.approx(np.sort(sims)[::-1][:10].mean(), abs=1e-5)
+
+
+def test_streamed_claims_match_in_memory(world, tmp_path):
+    path = tmp_path / "pubs.parquet"
+    world["publications"].to_parquet(path, row_group_size=97)   # many row groups
+    light = read_publications_light(path, list(world["publications"].columns))
+    assert "claims" not in light.columns and light["has_claims"].dtype == bool
+    a = _features(world)
+    b = compute_features(world["families"], light, world["citations"], world["extractions"], world["links"], H,
+                         0.5, None, claims_path=path).set_index("family_id")
+    pd.testing.assert_frame_equal(a.sort_index(), b.sort_index()[a.columns], check_exact=False)
 
 
 # ----------------------------------------------------------------------------- split tests

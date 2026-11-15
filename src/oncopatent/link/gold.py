@@ -122,7 +122,9 @@ def models_to_compare(cfg) -> dict[str, dict]:
     return out
 
 
-def run_gold(cfg, offline: bool = False) -> dict:
+def run_gold(cfg, offline: bool = False, retrieval: str = "live") -> dict:
+    """retrieval: live = per-family queries (as measured so far); bulk = the corpus-scale path of
+    ``link.bulk`` (all oncology CT.gov studies + lean EDGAR). Bulk results are written with a ``_bulk`` suffix."""
     from oncopatent.paths import Paths
 
     real = Paths(type(cfg)({**cfg, "project": {**cfg["project"], "dataset": "real"}})).ensure()
@@ -142,7 +144,23 @@ def run_gold(cfg, offline: bool = False) -> dict:
                            float(lc["sec"].get("min_interval_s", 0.15)), offline=offline)
 
     # ---- retrieval exactly as the real pipeline does it
-    trials_r, sec_r, qlog = collect_records(fam, resolver, ctgov, edgar, max_lag, int((lc.get("live") or {}).get("max_pages", 3)))
+    if retrieval == "bulk":
+        from oncopatent.link.bulk import collect_sec_lean, fetch_trials_bulk
+
+        bc = lc.get("bulk") or {}
+        end = str(cfg.as_of)
+        first = int(bc.get("first_year") or 2000)
+        last = int(bc.get("last_year") or pd.Timestamp(end).year)
+        trials_r = fetch_trials_bulk(ctgov, first, last, page_size=int(bc.get("ctgov_page_size", 1000)))
+        sec_r, sq = collect_sec_lean(fam, resolver, edgar, str(bc.get("sec_start", "2001-01-01")), end,
+                                     int(bc.get("sec_period_years", 5)))
+        qlog = {"mode": "bulk", "n_trials": len(trials_r), "n_sec": len(sec_r), **sq}
+    elif retrieval == "live":
+        trials_r, sec_r, qlog = collect_records(fam, resolver, ctgov, edgar, max_lag,
+                                                int((lc.get("live") or {}).get("max_pages", 3)))
+    else:
+        raise ValueError(f"retrieval must be live or bulk, got {retrieval!r}")
+    sfx = "_bulk" if retrieval == "bulk" else ""
     retrieved = set(zip(["ctgov"] * len(trials_r), trials_r["nct_id"])) | set(zip(["sec"] * len(sec_r), sec_r["accession_no"]))
 
     # ---- direct fetch of every gold record (scorer-only analysis)
@@ -218,14 +236,14 @@ def run_gold(cfg, offline: bool = False) -> dict:
                "retrieval": qlog, "sec_not_found_by_fts": sec_missing, "offline": offline, "variants": results,
                "best_variant": best}
     out = real.stage_artifacts("link")
-    write_json(metrics, out / "gold_metrics.json")
+    write_json(metrics, out / f"gold_metrics{sfx}.json")
     keep = ["pair_id", "label", "case", "publication_number", "record_source", "record_id", "record_sponsor", "lag_years",
             "retrieved", "candidate", "confidence_e2e", "confidence_scorer", "pred_e2e", "pred_scorer", "relation",
             "assignee_score", "target_score", "modality_score", "drug_code_score", "time_score"]
     for vname, g in per_pair.items():
         slug = re.sub(r"[^a-z0-9]+", "_", vname.lower()).strip("_")
-        g[keep].to_csv(out / f"gold_pairs__{slug}.csv", index=False)
-    _report(cfg, real, metrics, per_pair, fam)
+        g[keep].to_csv(out / f"gold_pairs{sfx}__{slug}.csv", index=False)
+    _report(cfg, real, metrics, per_pair, fam, sfx)
     return metrics
 
 
@@ -239,7 +257,7 @@ def _raw_sec(sec: pd.DataFrame) -> list[dict]:
     return rows
 
 
-def _report(cfg, real, metrics, per_pair, fam) -> None:
+def _report(cfg, real, metrics, per_pair, fam, sfx: str = "") -> None:
     rows = []
     for v, r in metrics["variants"].items():
         rows.append({"variant": v, "e2e P": r["end_to_end"]["precision"], "e2e R": r["end_to_end"]["recall"],
@@ -300,7 +318,8 @@ Excluded by `link.max_trial_lag_years`: {w['excluded_by_max_trial_lag'] or 'none
 
 {df_to_markdown(feats)}
 """
-    write_report(real.report("03_linking_gold.md"), "Milestone 3 - Linking: real gold-set evaluation", body,
+    write_report(real.report(f"03_linking_gold{sfx}.md"), "Milestone 3 - Linking: real gold-set evaluation"
+                 + (" (bulk retrieval)" if sfx else ""), body,
                  {k: metrics[k] for k in ("threshold", "n_pairs", "n_positive", "best_variant")} |
                  {"best": {k: metrics["variants"][best][k] for k in ("end_to_end", "scorer_only", "retrieval_recall_positives")}})
 
@@ -310,10 +329,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", default=None)
     ap.add_argument("--set", action="append", default=[], metavar="key=value")
     ap.add_argument("--offline", action="store_true", help="use cached responses only")
+    ap.add_argument("--retrieval", choices=["live", "bulk"], default="live",
+                    help="live = per-family queries; bulk = corpus-scale path used by the real link stage")
     args = ap.parse_args(argv)
     setup_logging()
     cfg = load_config(args.config, args.set)
-    m = run_gold(cfg, offline=args.offline)
+    m = run_gold(cfg, offline=args.offline, retrieval=args.retrieval)
     print(json.dumps({"best_variant": m["best_variant"], **{k: {kk: v[kk] for kk in ("end_to_end", "scorer_only",
                      "retrieval_recall_positives")} for k, v in m["variants"].items()}}, indent=2))
     return 0

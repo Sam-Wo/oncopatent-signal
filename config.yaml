@@ -144,6 +144,16 @@ link:
   # acquisition/licence dates of CT.gov sponsors at the as-of year (real data only; gold: +2 TP, see docs/linking.md)
   ctgov_sponsor_is_current: true
   live: {max_pages: 3}       # CT.gov pages (x100 studies) per query for real / gold runs
+  # real-data retrieval: bulk = download every oncology CT.gov study once + lean EDGAR pass, link locally
+  # (corpus scale; see link/bulk.py); live = per-family queries (gold-set scale only: ~millions of requests at 390k families)
+  retrieval: bulk
+  bulk:
+    first_year: null         # null = earliest family priority year
+    last_year: null          # null = as_of year
+    ctgov_page_size: 1000
+    sec_start: "2001-01-01"  # EDGAR full-text search coverage starts in 2001
+    sec_period_years: 5      # (phrase, CIK) queries are split into periods of this length
+    sec_workers: 6           # concurrent EDGAR queries (shared rate limit: link.sec.min_interval_s, SEC allows <=10 req/s)
 
 labels:
   window_years: 5            # LABEL_WINDOW_YEARS; must rerun cleanly with 7 or 10
