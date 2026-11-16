@@ -1,6 +1,6 @@
 # Milestone 3 - Linking: real gold-set evaluation (bulk retrieval)
 
-_Generated 2026-11-15 13:07_
+_Generated 2026-11-15 17:47_
 
 Real gold set: 77 labelled pairs (38 positive) on 16 patents.
 Candidates retrieved live from ClinicalTrials.gov / EDGAR full-text search ({'mode': 'bulk', 'n_trials': 123343, 'n_sec': 1465, 'sec_code_queries': 1, 'sec_cik_queries': 258}); every response
@@ -16,8 +16,8 @@ Threshold 0.5. Best variant: **hand_set | CT.gov sponsor = current owner**.
 
 | variant | e2e P | e2e R | e2e F1 | scorer P | scorer R | scorer F1 | retrieval R (pos) | links (all retrieved) |
 |---|---|---|---|---|---|---|---|---|
-| hand_set | 0.811 | 0.789 | 0.800 | 0.821 | 0.842 | 0.831 | 0.947 | 4765 |
-| hand_set | CT.gov sponsor = current owner | 0.821 | 0.842 | 0.831 | 0.829 | 0.895 | 0.861 | 0.947 | 5542 |
+| hand_set | 0.833 | 0.789 | 0.811 | 0.842 | 0.842 | 0.842 | 0.947 | 4418 |
+| hand_set | CT.gov sponsor = current owner | 0.842 | 0.842 | 0.842 | 0.850 | 0.895 | 0.872 | 0.947 | 5195 |
 | learned+lag_prior (synthetic) | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.947 | 20 |
 | learned+lag_prior (synthetic) | CT.gov sponsor = current owner | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.947 | 20 |
 | learned_weights (synthetic), hand prior | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.000 | 0.947 | 0 |
@@ -31,7 +31,7 @@ Threshold 0.5. Best variant: **hand_set | CT.gov sponsor = current owner**.
 | neg:competitor_mention | 4 | 0 | 0.250 | 0.000 | 0.000 |
 | neg:same_sponsor_diff_program | 10 | 0 | 1.000 | 0.500 | 0.500 |
 | neg:same_target_diff_modality | 4 | 0 | 1.000 | 0.250 | 0.250 |
-| neg:same_target_diff_sponsor | 17 | 0 | 1.000 | 0.059 | 0.059 |
+| neg:same_target_diff_sponsor | 17 | 0 | 1.000 | 0.000 | 0.000 |
 | pos:acquired | 4 | 1 | 1.000 | 0.500 | 0.500 |
 | pos:licensee | 8 | 1 | 1.000 | 1.000 | 1.000 |
 | pos:self | 20 | 1 | 0.950 | 0.850 | 0.900 |
@@ -41,7 +41,7 @@ Threshold 0.5. Best variant: **hand_set | CT.gov sponsor = current owner**.
 
 | source | e2e P | e2e R | scorer P | scorer R | retrieval R (pos) |
 |---|---|---|---|---|---|
-| ctgov | 0.767 | 0.852 | 0.767 | 0.852 | 1.000 |
+| ctgov | 0.793 | 0.852 | 0.793 | 0.852 | 1.000 |
 | sec | 1.000 | 0.818 | 1.000 | 1.000 | 0.818 |
 
 ## Window effects (best variant, scorer-only, positives)
@@ -63,7 +63,6 @@ Excluded by `link.max_trial_lag_years`: none.
 | G035 | 1 | pos:subsidiary | US10934363B2 | 0001193125-20-141663 | Legend Biotech Corp | False | self | 1.000 | 0.500 | 0.500 | 0.000 | 0.980 | 0.746 | nan |
 | G044 | 0 | neg:same_sponsor_diff_program | US8637642B2 | NCT01672775 | Agensys, Inc. | True | self | 1.000 | 0.500 | 0.500 | 0.000 | 0.896 | 0.730 | 0.730 |
 | G048 | 0 | neg:same_sponsor_diff_program | US8557966B2 | NCT02674763 | ImmunoGen, Inc. | True | self | 1.000 | 0.500 | 0.500 | 0.000 | 0.455 | 0.635 | 0.635 |
-| G050 | 0 | neg:same_target_diff_sponsor | US10519146B2 | NCT03785249 | Mirati Therapeutics Inc. | True | none | 0.000 | 1.000 | 1.000 | 0.000 | 0.839 | 0.510 | 0.510 |
 | G063 | 0 | neg:same_sponsor_diff_program | US8354509B2 | NCT01357161 | Merck Sharp & Dohme LLC | True | subsidiary | 0.950 | 0.500 | 0.500 | 0.000 | 0.477 | 0.611 | 0.611 |
 | G069 | 0 | neg:same_sponsor_diff_program | US9593164B2 | NCT03399799 | Janssen Research & Development, LLC | True | self | 1.000 | 0.000 | 1.000 | 0.000 | 0.601 | 0.575 | 0.575 |
 | G072 | 0 | neg:same_sponsor_diff_program | US8911993B2 | NCT03089203 | University of Pennsylvania | True | self | 1.000 | 0.000 | 1.000 | 0.000 | 0.425 | 0.531 | 0.531 |
@@ -100,23 +99,23 @@ Excluded by `link.max_trial_lag_years`: none.
   "best_variant": "hand_set | CT.gov sponsor = current owner",
   "best": {
     "end_to_end": {
-      "precision": 0.8205,
+      "precision": 0.8421,
       "recall": 0.8421,
-      "f1": 0.8312,
+      "f1": 0.8421,
       "tp": 32,
-      "fp": 7,
+      "fp": 6,
       "fn": 6,
-      "tn": 32,
+      "tn": 33,
       "n": 77
     },
     "scorer_only": {
-      "precision": 0.8293,
+      "precision": 0.85,
       "recall": 0.8947,
-      "f1": 0.8608,
+      "f1": 0.8718,
       "tp": 34,
-      "fp": 7,
+      "fp": 6,
       "fn": 4,
-      "tn": 32,
+      "tn": 33,
       "n": 77
     },
     "retrieval_recall_positives": 0.9474

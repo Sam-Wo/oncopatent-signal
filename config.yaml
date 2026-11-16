@@ -139,6 +139,12 @@ link:
     followon_weight: 0.6     # patents filed while the program already runs (follow-on filings)
     followon_scale_years: 3.0
   max_families_per_program: null   # e.g. 3: keep only the top-k families per record (code matches always kept)
+  # a link needs a party: sponsor/collaborator affiliated with an assignee, or the family's own development code
+  # (target + modality + timing alone link a patent to every same-target trial; real gold F1 0.831 -> 0.842)
+  require_party_match: true
+  # intervention-name bridge: drop names found in more than this many family texts (comparators, standard of
+  # care, procedures). null = keep all (fine for small corpora; at 387k real families "imatinib" bridges thousands)
+  name_bridge_max_families: 50
   use_target_modality_block: true
   # CT.gov shows the *current* lead sponsor (an acquirer on trials run before the deal). true = evaluate
   # acquisition/licence dates of CT.gov sponsors at the as-of year (real data only; gold: +2 TP, see docs/linking.md)

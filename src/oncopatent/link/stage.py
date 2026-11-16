@@ -128,6 +128,12 @@ def run(cfg) -> dict:
         raise ValueError(f"link.retrieval must be bulk or live, got {mode!r}")
     del fams
     rec = engine.records_frame(trials, sec, resolver)
+    rec, common = engine.drop_common_names(fam, rec, lc.get("name_bridge_max_families"))
+    if common:
+        top = sorted(common.items(), key=lambda kv: -kv[1])[:15]
+        log.info("name bridge: %d intervention names in > %s families dropped (top: %s)", len(common),
+                 lc.get("name_bridge_max_families"), ", ".join(f"{n} {c}" for n, c in top))
+    qlog = {**qlog, "name_bridge_dropped": len(common)}
     pairs = engine.generate_candidates(fam, rec, resolver, float(lc.get("max_trial_lag_years", 12)),
                                        bool(lc.get("use_target_modality_block", True)))
     model = scoring_model(cfg)
@@ -142,8 +148,7 @@ def run(cfg) -> dict:
 def _finish_plain(cfg, paths, lc, cands, model, out_dir, extra: dict | None = None) -> dict:
     thr = float(lc.get("min_confidence", 0.5))
     cands = _contract(cands)
-    keep = engine.cap_per_program(cands, lc.get("max_families_per_program"))
-    links = cands[(cands["confidence"] >= thr) & keep]
+    links = cands[engine.link_mask(cands, lc)]
     write_parquet(cands, paths.link_candidates)
     write_parquet(links.reset_index(drop=True), paths.links)
     m = {"n_candidates": len(cands), "n_links": len(links), "n_families_linked": int(links["family_id"].nunique()),
@@ -151,7 +156,8 @@ def _finish_plain(cfg, paths, lc, cands, model, out_dir, extra: dict | None = No
     write_json(m, out_dir / "metrics.json")
     write_report(paths.report("03_linking.md"), "Milestone 3 - Linking",
                  f"Dataset **{cfg.dataset}**: {len(cands):,} scored candidates, {len(links):,} links "
-                 f"(confidence >= {thr}) for {m['n_families_linked']:,} families. Model: {model['source']}.\n\n"
+                 f"(confidence >= {thr}{', party match required' if lc.get('require_party_match') else ''}) "
+                 f"for {m['n_families_linked']:,} families. Model: {model['source']}.\n\n"
                  "No ground truth for this dataset here; see `python -m oncopatent.link.gold` for the real gold-set evaluation.",
                  m)
     return {k: v for k, v in m.items() if k != "model"}
@@ -163,9 +169,7 @@ def _finish_synthetic(cfg, paths, lc, cands, fams, fam, rec, out_dir) -> dict:
     metrics, ex = evaluate.evaluate_synthetic(cands, fams, rec, lc, paths, cfg.seed, out_dir)
     chosen = ex["chosen"]
     final = _contract(ex["final"])
-    thr = float(lc.get("min_confidence", 0.5))
-    keep = engine.cap_per_program(final, lc.get("max_families_per_program"))
-    links = final[(final["confidence"] >= thr) & keep].reset_index(drop=True)
+    links = final[engine.link_mask(final, lc)].reset_index(drop=True)
     write_parquet(final, paths.link_candidates)
     write_parquet(links, paths.links)
     lw = ex["learned"]

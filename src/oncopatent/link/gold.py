@@ -207,6 +207,10 @@ def run_gold(cfg, offline: bool = False, retrieval: str = "live") -> dict:
         g["pred_scorer"] = (g["confidence_scorer"].fillna(0) >= thr) & g["time_gate_ok"]
         for c in ("assignee_score", "target_score", "modality_score", "drug_code_score", "time_score", "relation"):
             g[c] = [fk[c].get(k, np.nan) for k in key]
+        if lc.get("require_party_match"):  # same rule as the link stage (engine.link_mask)
+            party = engine.party_evidence(g.fillna({"assignee_score": 0.0, "drug_code_score": 0.0}))
+            g["pred_e2e"] &= party
+            g["pred_scorer"] &= party
         res = {
             "end_to_end": _metrics(g, "pred_e2e"), "scorer_only": _metrics(g, "pred_scorer"),
             "retrieval_recall_positives": round(float(g.loc[g.label == 1, "retrieved"].mean()), 4),
@@ -219,7 +223,7 @@ def run_gold(cfg, offline: bool = False, retrieval: str = "live") -> dict:
                                               retrieved=("retrieved", "mean"), pred_e2e=("pred_e2e", "mean"),
                                               pred_scorer=("pred_scorer", "mean"))
                         .round(3).reset_index().to_dict(orient="records")),
-            "n_links_all_retrieved": int((cands["confidence"] >= thr).sum()),
+            "n_links_all_retrieved": int(engine.link_mask(cands, lc).sum()) if len(cands) else 0,
             "n_candidates_all_retrieved": len(cands),
         }
         pos = g[g.label == 1]

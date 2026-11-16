@@ -466,6 +466,41 @@ def rescore(cands: pd.DataFrame, weights: dict) -> pd.DataFrame:
     return out
 
 
+def drop_common_names(fam: pd.DataFrame, rec: pd.DataFrame, max_families: int | None) -> tuple[pd.DataFrame, dict]:
+    """Intervention-name bridge: drop record names found in the text of more than ``max_families``
+    families. At corpus scale a name that common is a comparator, combination partner, standard of
+    care or procedure ("cytarabine", "biopsy"), not the patent's own program. Applied to ``rec["names"]``
+    before blocking, so blocking and scoring see the same names. Returns (records, {name: family count})."""
+    if not max_families or "tokens" not in fam or rec.empty:
+        return rec, {}
+    df: dict[str, int] = defaultdict(int)
+    for toks in fam["tokens"]:
+        for t in toks:
+            df[t] += 1
+    common = {n: c for n, c in df.items() if c > int(max_families)}
+    if common:
+        rec = rec.copy()
+        rec["names"] = rec["names"].apply(lambda ns: [n for n in ns if n not in common])
+    return rec, common
+
+
+def party_evidence(cands: pd.DataFrame) -> pd.Series:
+    """A link needs a party: the record's sponsor/collaborator is affiliated with an assignee, or the
+    record names the family's own development code (the drug-code bridge, which holds across sponsors).
+    Without it, target + modality + timing alone link a patent to every same-target trial in the world."""
+    return (cands["assignee_score"].astype(float) > 0) | (cands["drug_code_score"].astype(float) >= 1.0)
+
+
+def link_mask(cands: pd.DataFrame, link_cfg: dict) -> pd.Series:
+    """Candidates that become links: confidence >= ``min_confidence``, the per-program cap and
+    (``require_party_match``) party evidence."""
+    keep = (cands["confidence"].astype(float) >= float(link_cfg.get("min_confidence", 0.5))) & \
+        cap_per_program(cands, link_cfg.get("max_families_per_program"))
+    if link_cfg.get("require_party_match"):
+        keep &= party_evidence(cands)
+    return keep
+
+
 def cap_per_program(cands: pd.DataFrame, k: int | None) -> pd.Series:
     """Boolean mask keeping, per (record program, source), the top-k families by confidence (code matches always kept)."""
     if not k:
@@ -493,6 +528,7 @@ def link_records(fams: pd.DataFrame, extractions: pd.DataFrame | None, trials: p
     """End-to-end: returns (scored candidates, family features, records)."""
     fam = family_features(fams, extractions, resolver)
     rec = records_frame(trials, sec, resolver)
+    rec, _ = drop_common_names(fam, rec, link_cfg.get("name_bridge_max_families"))
     pairs = generate_candidates(fam, rec, resolver, float(link_cfg.get("max_trial_lag_years", 12)),
                                 bool(link_cfg.get("use_target_modality_block", True)))
     cands = score_candidates(pairs, fam, rec, resolver, link_cfg, weights)
