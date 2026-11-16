@@ -127,6 +127,10 @@ def run(cfg) -> dict:
     else:
         raise ValueError(f"link.retrieval must be bulk or live, got {mode!r}")
     del fams
+    from oncopatent.extract.trials import apply_trial_extractions, load_trial_extractions
+
+    trials, n_tx = apply_trial_extractions(trials, load_trial_extractions(paths))
+    qlog = {**qlog, "trials_with_llm_extraction": n_tx}
     rec = engine.records_frame(trials, sec, resolver)
     rec, common = engine.drop_common_names(fam, rec, lc.get("name_bridge_max_families"))
     if common:

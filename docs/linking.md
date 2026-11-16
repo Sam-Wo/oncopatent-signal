@@ -8,6 +8,7 @@ acquisitions are handled, the evaluation design and the known limitations. The n
 ```
 python -m oncopatent run link                 # synthetic: local sources + seed alias table + evaluation
 python -m oncopatent run link --set project.dataset=real   # bulk CT.gov + lean EDGAR, data/aliases/company_aliases.csv
+python -m oncopatent run extract_trials --set project.dataset=real --set extract.trials.extractor=llm  # trial targets (§1.5b), then link again
 python -m oncopatent.link.gold                # real gold-set evaluation (live, cached)
 python -m oncopatent.link.gold --retrieval bulk   # same, with the corpus-scale retrieval of the real stage
 python -m oncopatent.link.gold --offline      # same, replayed from data/real/cache/ only
@@ -179,6 +180,36 @@ pair goes to `link_candidates.parquet` (the audit trail; it also carries `relati
 `program_key`, `program_lag_years` and the two entity IDs). Pairs with `confidence ≥ link.min_confidence`
 go to `links.parquet`. `link.max_families_per_program` can also keep only the top-k families per
 record. Code matches are always kept. It is off by default (see §3.1).
+
+### 1.5b Evidence gates at corpus scale (real data)
+
+The gold set scores pairs, so it never saw how many links one patent gets across the whole corpus.
+The first full real run (387k families, 126k CT.gov studies, 65k filings) linked **284k families
+(73%)** through 15.1M links. The median family had 6 links, and the 99th percentile had 717.
+Three mechanisms caused this, and each now has a config switch:
+
+| problem | fix | effect (real) |
+|---|---|---|
+| target + modality + timing alone clear the 0.5 threshold (sigmoid(2 + 1.2 + 1 − 4) = 0.55), so a PD-1 antibody patent linked to every PD-1 trial in the world (4.8M links with relation `none`) | `link.require_party_match`: an affiliated sponsor or collaborator, or an exact development-code match (licensing deals missing from the alias table) | gold F1 0.831 → 0.842 (bulk), 0.842 → 0.853 (live); `none` links 4.8M → 25k |
+| the intervention-name bridge matched comparators, standard of care, procedures and generic words that CT.gov uses as intervention names ("application" occurs in 105k family texts, "imatinib" and "cytarabine" in thousands) | `link.name_bridge_max_families: 50`: drop names found in more than 50 family texts; 1,809 of 5,685 matching names dropped | synthetic unchanged (no name above 50) |
+| same sponsor with an **unknown** target (0.5) still scores ≥ 0.65, and only **18%** of CT.gov trials have a text-matched target. A sponsor that runs hundreds of trials (Roche, Novartis, Zhejiang University, Dana-Farber) linked every one of its patents to every one of its trials: 29% of families positive, mostly "the assignee runs trials" | `link.require_program_evidence`: a party match plus a target overlap (≥ 0.7) or a code/name match, or an exact code match on its own; trial-side targets come from the LLM (`extract_trials`, below) | 29% → 2.3% positive before LLM trial targets |
+
+The gates live in `engine.link_mask`, which the link stage, the synthetic finish and the gold
+evaluation all call, so the reported gold metrics always use the same rule as the pipeline.
+
+**Trial-side LLM extraction (`python -m oncopatent run extract_trials`).** The stage runs on demand
+after `link`, because it needs the CT.gov download. Prompt `trial-v1` reads the title, interventions
+(type, other names, description), arms, conditions and brief summary, and returns the investigational
+agent's `targets`, `modality` (plus `none` for non-drug studies) and `drug_codes`. Named drugs resolve
+to their targets (pembrolizumab → PDCD1). Comparators, background therapy and supportive care are
+excluded.
+
+- **Scope:** 71k interventional studies with a drug, biological, genetic or combination-product
+  intervention. The 49k with a party-matched candidate go first.
+- **Runs:** chunked on the homelab like the patent pass (`ONCO_STAGE=extract_trials`).
+- **Use:** the next `link` run replaces the text-matched trial targets and modality with the LLM
+  answers and adds the LLM codes (`extract.trials.apply_trial_extractions`).
+- **Pilot:** 40 trials, of which text matching found a target for 2 and the LLM for 34.
 
 ### 1.6 Learned weights
 

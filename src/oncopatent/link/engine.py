@@ -491,14 +491,33 @@ def party_evidence(cands: pd.DataFrame) -> pd.Series:
     return (cands["assignee_score"].astype(float) > 0) | (cands["drug_code_score"].astype(float) >= 1.0)
 
 
-def link_mask(cands: pd.DataFrame, link_cfg: dict) -> pd.Series:
-    """Candidates that become links: confidence >= ``min_confidence``, the per-program cap and
-    (``require_party_match``) party evidence."""
-    keep = (cands["confidence"].astype(float) >= float(link_cfg.get("min_confidence", 0.5))) & \
-        cap_per_program(cands, link_cfg.get("max_families_per_program"))
+def program_evidence(cands: pd.DataFrame) -> pd.Series:
+    """A link names the program, not just the company: party match plus a target match (any overlap of
+    known targets, score >= 0.7) or a code / intervention-name match - or an exact development-code
+    match on its own. Same sponsor with an unknown target is not enough: a sponsor running hundreds of
+    trials would otherwise link every one of its patents to every one of its trials."""
+    a = cands["assignee_score"].astype(float) > 0
+    t = cands["target_score"].astype(float) >= 0.7
+    d = cands["drug_code_score"].astype(float)
+    return (a & (t | (d > 0))) | (d >= 1.0)
+
+
+def evidence_mask(cands: pd.DataFrame, link_cfg: dict) -> pd.Series:
+    """``require_party_match`` / ``require_program_evidence`` gates (all True when both are off)."""
+    keep = pd.Series(True, index=cands.index)
     if link_cfg.get("require_party_match"):
         keep &= party_evidence(cands)
+    if link_cfg.get("require_program_evidence"):
+        keep &= program_evidence(cands)
     return keep
+
+
+def link_mask(cands: pd.DataFrame, link_cfg: dict) -> pd.Series:
+    """Candidates that become links: confidence >= ``min_confidence``, the per-program cap and the
+    evidence gates."""
+    keep = (cands["confidence"].astype(float) >= float(link_cfg.get("min_confidence", 0.5))) & \
+        cap_per_program(cands, link_cfg.get("max_families_per_program"))
+    return keep & evidence_mask(cands, link_cfg)
 
 
 def cap_per_program(cands: pd.DataFrame, k: int | None) -> pd.Series:

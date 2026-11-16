@@ -70,6 +70,18 @@ class Paths:
     def extraction_cache(self) -> Path:
         return self.cache / "extraction"
 
+    @property
+    def trial_llm_inputs(self) -> Path:  # rendered CT.gov text per trial (extract_trials input; portable to the homelab)
+        return self.processed / "trial_llm_inputs.parquet"
+
+    @property
+    def trial_extractions(self) -> Path:  # LLM targets / modality / codes per trial
+        return self.processed / "trial_extractions.parquet"
+
+    @property
+    def trial_extraction_cache(self) -> Path:
+        return self.cache / "trial_extraction"
+
     # ---------------- 3. linking ----------------
     @property
     def trials(self) -> Path:  # normalized trial records considered as candidates

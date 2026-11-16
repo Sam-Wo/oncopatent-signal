@@ -159,6 +159,19 @@ def _canon_indication(v: str) -> str:
     return found[0] if found else v.strip().lower()
 
 
+def normalize_codes(raw) -> list[str]:
+    """Upper case, trailing form letter dropped ("DS-8201a" -> "DS-8201"), must contain a digit, deduplicated."""
+    codes, seen = [], set()
+    for c in raw:
+        c = str(c).strip()
+        c = re.sub(r"(?<=\d)[a-z]$", "", c).upper()
+        if not c or not re.search(r"\d", c) or tm.normalize_code(c) in seen:
+            continue
+        seen.add(tm.normalize_code(c))
+        codes.append(c)
+    return codes
+
+
 def normalize_output(obj: dict) -> PatentExtraction:
     """Validate (Pydantic) and map free-text values onto the shared vocabulary.
 
@@ -176,14 +189,7 @@ def normalize_output(obj: dict) -> PatentExtraction:
     except ValidationError as e:
         raise InvalidOutput(f"schema validation failed: {e.errors()[:3]}") from e
     inds = list(dict.fromkeys(_canon_indication(i) for i in ext.indications if str(i).strip()))
-    codes, seen = [], set()
-    for c in ext.drug_codes:
-        c = str(c).strip()
-        c = re.sub(r"(?<=\d)[a-z]$", "", c).upper()
-        if not c or not re.search(r"\d", c) or tm.normalize_code(c) in seen:
-            continue
-        seen.add(tm.normalize_code(c))
-        codes.append(c)
+    codes = normalize_codes(ext.drug_codes)
     return PatentExtraction(
         targets=ext.targets, modality=ext.modality,
         payload=_canon(ext.payload, ADC_PAYLOADS, tm.find_payload),
@@ -293,6 +299,19 @@ class LLMExtractor:
             client = anthropic.Anthropic(max_retries=0, timeout=settings.timeout_s)  # we own retries/backoff
         self.client = client
 
+    # ---- task hooks (a subclass extracts something else: extract.trials.TrialLLMExtractor)
+    id_field = "family_id"
+
+    def render_row(self, r: dict) -> str:
+        return self.prompt.render_user(r.get("abstract"), r.get("independent_claims"),
+                                       r.get("title") if self.s.include_title else None)
+
+    def schema(self) -> dict:
+        return output_schema()
+
+    def normalize(self, obj: dict):
+        return normalize_output(obj)
+
     # ---- cache
     def cache_path(self, family_id: str) -> Path:
         safe_model = re.sub(r"[^A-Za-z0-9._-]", "_", self.s.model)
@@ -333,7 +352,7 @@ class LLMExtractor:
         if self.s.effort:
             oc["effort"] = self.s.effort
         if self.s.structured_output:
-            oc["format"] = {"type": "json_schema", "schema": output_schema()}
+            oc["format"] = {"type": "json_schema", "schema": self.schema()}
         if oc:
             kw["output_config"] = oc
         if self.s.thinking == "disabled":
@@ -390,7 +409,11 @@ class LLMExtractor:
 
     # ---- one family
     def extract_one(self, family_id: str, abstract: str | None, independent_claims, title: str | None = None) -> LLMResult:
-        user = self.prompt.render_user(abstract, independent_claims, title if self.s.include_title else None)
+        return self.extract_user(family_id, self.render_row(
+            {"family_id": family_id, "abstract": abstract, "independent_claims": independent_claims, "title": title}))
+
+    def extract_user(self, family_id: str, user: str) -> LLMResult:
+        """One item (a family, or a trial for a subclass) given its rendered user turn."""
         isha = self._input_sha(user)
         rec = self._read_cache(family_id, isha)
         if rec is not None and (rec.get("valid") or not self.s.retry_invalid_cached):
@@ -399,7 +422,7 @@ class LLMExtractor:
             if not rec.get("valid"):
                 return LLMResult(family_id, None, False, True, rec.get("attempts", 0), rec.get("error"), rec.get("usage", []))
             try:
-                ext = normalize_output(_parse_json(rec["raw_text"]))
+                ext = self.normalize(_parse_json(rec["raw_text"]))
                 return LLMResult(family_id, ext, True, True, rec.get("attempts", 1), None, rec.get("usage", []))
             except InvalidOutput as e:  # normaliser changed since caching: re-request below
                 log.warning("cached response for %s no longer validates (%s) - re-requesting", family_id, e)
@@ -430,7 +453,7 @@ class LLMExtractor:
                     raise InvalidOutput("model declined (stop_reason=refusal)")
                 if stop == "max_tokens":
                     raise InvalidOutput(f"truncated at max_tokens={kwargs['max_tokens']}")
-                ext = normalize_output(_parse_json(text))
+                ext = self.normalize(_parse_json(text))
                 error = None
                 break
             except InvalidOutput as e:
@@ -470,9 +493,9 @@ class LLMExtractor:
               "UsageLimitReached", "ClaudeCLIUnavailable")
 
     def _safe(self, r: dict) -> LLMResult:
-        fid = r["family_id"]
+        fid = r[self.id_field]
         try:
-            return self.extract_one(fid, r.get("abstract"), r.get("independent_claims"), r.get("title"))
+            return self.extract_user(fid, self.render_row(r))
         except Exception as e:  # noqa: BLE001 - one bad family must not kill the run
             msg = f"{type(e).__name__}: {e}"
             if type(e).__name__ in self._FATAL:
@@ -495,9 +518,9 @@ class LLMExtractor:
         # cache (otherwise N workers would each pay the cache write); cache hits stay serial too
         while rest and self.meter.calls == 0 and not self._abort:
             r = rest.pop(0)
-            out[r["family_id"]] = self._safe(r)
+            out[r[self.id_field]] = self._safe(r)
         with ThreadPoolExecutor(max_workers=max(1, int(self.s.max_concurrency))) as pool:
-            futs = {pool.submit(self._safe, r): r["family_id"] for r in rest}
+            futs = {pool.submit(self._safe, r): r[self.id_field] for r in rest}
             for fut in as_completed(futs):
                 res = out[futs[fut]] = fut.result()
                 if res.cached or res.error == CHUNK_CAP:

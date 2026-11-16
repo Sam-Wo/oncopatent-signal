@@ -37,14 +37,27 @@ BULK_FIELDS = ",".join("protocolSection." + m for m in (
     "armsInterventionsModule", "descriptionModule.briefSummary"))
 
 
-def fetch_trials_bulk(ctgov: CTGovSource, first_year: int, last_year: int, cond: str = ONCOLOGY_COND,
-                      page_size: int = 1000, max_pages_per_year: int = 100) -> pd.DataFrame:
-    frames = []
+def iter_bulk_studies(ctgov: CTGovSource, first_year: int, last_year: int, cond: str = ONCOLOGY_COND,
+                      page_size: int = 1000, max_pages_per_year: int = 100):
+    """Raw CT.gov study dicts, one start year at a time: yields (year, studies)."""
     for y in range(int(first_year), int(last_year) + 1):
         studies = ctgov.search(cond=cond, start_range=(f"{y}-01-01", f"{y}-12-31"), max_pages=max_pages_per_year,
                                fields=BULK_FIELDS, page_size=page_size)
         if len(studies) >= page_size * max_pages_per_year:
             log.warning("CT.gov %d: hit the page cap (%d studies); raise max_pages_per_year", y, len(studies))
+        yield y, studies
+
+
+def bulk_years(fams_priority: pd.Series, bulk_cfg: dict, as_of) -> tuple[int, int]:
+    first = int(bulk_cfg.get("first_year") or pd.to_datetime(fams_priority).dt.year.min())
+    last = int(bulk_cfg.get("last_year") or pd.Timestamp(str(as_of)).year)
+    return first, last
+
+
+def fetch_trials_bulk(ctgov: CTGovSource, first_year: int, last_year: int, cond: str = ONCOLOGY_COND,
+                      page_size: int = 1000, max_pages_per_year: int = 100) -> pd.DataFrame:
+    frames = []
+    for y, studies in iter_bulk_studies(ctgov, first_year, last_year, cond, page_size, max_pages_per_year):
         frames.append(trials_frame(studies))
         log.info("CT.gov bulk %d: %d studies (requests %d, cache hits %d)", y, len(studies), ctgov.http.n_requests,
                  ctgov.http.n_cache_hits)
@@ -124,8 +137,7 @@ def collect_bulk(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolver:
     """Returns (family features, trials frame, sec frame, query log). Trials come first so the
     family token sets can be restricted to the intervention-name vocabulary."""
     end = pd.Timestamp(as_of).date().isoformat() if as_of is not None else dt.date.today().isoformat()
-    first = int(bulk_cfg.get("first_year") or pd.to_datetime(fams["priority_date"]).dt.year.min())
-    last = int(bulk_cfg.get("last_year") or pd.Timestamp(end).year)
+    first, last = bulk_years(fams["priority_date"], bulk_cfg, end)
     trials = fetch_trials_bulk(ctgov, first, last, page_size=int(bulk_cfg.get("ctgov_page_size", 1000)))
     vocab = name_vocab(trials)
     log.info("CT.gov bulk: %d studies, %d distinct intervention names; building family features", len(trials), len(vocab))

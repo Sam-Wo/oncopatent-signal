@@ -33,7 +33,11 @@ STAGES: dict[str, str] = {
     "devmodel": "oncopatent.devmodel.stage:run",
     "landscape": "oncopatent.landscape.stage:run",
     "export": "oncopatent.export.stage:run",
+    # run by name only (not part of 'all' / 'from:'): needs the link stage's CT.gov download, and its
+    # output is read by the next link run (real data: link -> extract_trials (chunked) -> link)
+    "extract_trials": "oncopatent.extract.trials:run",
 }
+ON_DEMAND = {"extract_trials"}
 
 
 def resolve(stage: str):
@@ -68,7 +72,7 @@ def main(argv: list[str] | None = None) -> int:
 
     setup_logging(logging.DEBUG if args.verbose else logging.INFO)
     cfg = load_config(args.config, args.set)
-    names = list(STAGES)
+    names = [s for s in STAGES if s not in ON_DEMAND]
     if args.stage == "all":
         todo = names
     elif args.stage.startswith("from:"):
@@ -77,7 +81,7 @@ def main(argv: list[str] | None = None) -> int:
         todo = [s.strip() for s in args.stage.split(",")]
     unknown = [s for s in todo if s not in STAGES]
     if unknown:
-        p.error(f"unknown stage(s): {unknown}; choose from {names}")
+        p.error(f"unknown stage(s): {unknown}; choose from {list(STAGES)}")
     summary = {}
     for s in todo:
         summary[s] = run_stage(s, cfg)

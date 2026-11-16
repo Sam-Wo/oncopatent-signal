@@ -38,3 +38,15 @@ well short of the limit, and they run at night.
   next scheduled chunk resumes.
 - Families the LLM has not reached yet fall back to the rules extractor, so the outputs are always complete.
 - Progress: `grep -h "LLM" logs/extract_*.log | tail` and `ls data/real/cache/extraction | wc -l`.
+
+## Trials (`ONCO_STAGE=extract_trials`)
+
+The same worker extracts trial targets for the linker (docs/linking.md §1.5b). Its input is
+`data/real/processed/trial_llm_inputs.parquet`, built on the dev PC by a cache-only run of the stage, so the
+homelab needs no CT.gov cache. Copy that file over, then schedule with the stage set:
+```
+0 0,3 * * * ONCO_STAGE=extract_trials $HOME/oncopatent-signal/deploy/homelab/cron_extract.sh
+```
+Both stages share one lock. Answers land in `data/real/cache/trial_extraction/`. Copy that folder back to the dev
+PC and run `extract_trials` there (cache-only) to write `trial_extractions.parquet`, then rerun `link`.
+Progress: `ls data/real/cache/trial_extraction | wc -l` (about 71k when done).

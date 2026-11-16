@@ -178,6 +178,9 @@ def run_gold(cfg, offline: bool = False, retrieval: str = "live") -> dict:
                                 "snippet": " ".join(str(row.drug_codes).split(";")),
                                 "source_url": row.evidence_url_record}, None))
     trials_all = pd.concat([trials_r, trials_frame(direct_ct)], ignore_index=True).drop_duplicates("nct_id")
+    from oncopatent.extract.trials import apply_trial_extractions, load_trial_extractions
+
+    trials_all, _ = apply_trial_extractions(trials_all, load_trial_extractions(real))
     sec_all = sec_frame([*_raw_sec(sec_r), *direct_sec])
     rec = engine.records_frame(trials_all, sec_all, resolver)
 
@@ -207,10 +210,10 @@ def run_gold(cfg, offline: bool = False, retrieval: str = "live") -> dict:
         g["pred_scorer"] = (g["confidence_scorer"].fillna(0) >= thr) & g["time_gate_ok"]
         for c in ("assignee_score", "target_score", "modality_score", "drug_code_score", "time_score", "relation"):
             g[c] = [fk[c].get(k, np.nan) for k in key]
-        if lc.get("require_party_match"):  # same rule as the link stage (engine.link_mask)
-            party = engine.party_evidence(g.fillna({"assignee_score": 0.0, "drug_code_score": 0.0}))
-            g["pred_e2e"] &= party
-            g["pred_scorer"] &= party
+        # same evidence rules as the link stage (engine.link_mask)
+        ev = engine.evidence_mask(g.fillna({c: 0.0 for c in ("assignee_score", "target_score", "drug_code_score")}), lc)
+        g["pred_e2e"] &= ev
+        g["pred_scorer"] &= ev
         res = {
             "end_to_end": _metrics(g, "pred_e2e"), "scorer_only": _metrics(g, "pred_scorer"),
             "retrieval_recall_positives": round(float(g.loc[g.label == 1, "retrieved"].mean()), 4),

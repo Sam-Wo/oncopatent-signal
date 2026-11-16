@@ -106,6 +106,15 @@ extract:
     max_backoff_retries: 6   # 429 / 529 / 5xx / connection errors, exponential backoff + retry-after
     max_usd: 25.0            # hard stop per stage run (API: real spend; claude_code: API-equivalent notional cost)
     max_new_per_run: null    # chunked full runs: at most N families sent to the LLM per run (cache hits free); null = no cap
+  # CT.gov trials (stage extract_trials, run by name after link): targets / modality / codes of the investigational
+  # agent, read by the next link run. Uses the extract.llm provider / model settings above.
+  trials:
+    extractor: "off"         # off = reuse cached answers only | llm
+    prompt_version: trial-v1 # src/oncopatent/extract/prompts/<v>.md
+    max_new_per_run: null    # chunk cap (homelab cron)
+    max_tokens: 1200
+    max_usd: 25.0            # API provider only in practice (subscription runs log a notional cost)
+    rebuild_inputs: false    # true = re-render trial_llm_inputs.parquet from the CT.gov cache
 
 link:
   sources: [ctgov, sec]      # pubmed optional
@@ -142,6 +151,10 @@ link:
   # a link needs a party: sponsor/collaborator affiliated with an assignee, or the family's own development code
   # (target + modality + timing alone link a patent to every same-target trial; real gold F1 0.831 -> 0.842)
   require_party_match: true
+  # ... and it must name the program: party + target overlap (or code / intervention-name match), or an exact
+  # code match. Without it a sponsor/university running hundreds of trials links all its patents to all its
+  # trials (real: 29% of families positive -> ~2% before LLM trial targets; see docs/linking.md)
+  require_program_evidence: true
   # intervention-name bridge: drop names found in more than this many family texts (comparators, standard of
   # care, procedures). null = keep all (fine for small corpora; at 387k real families "imatinib" bridges thousands)
   name_bridge_max_families: 50
