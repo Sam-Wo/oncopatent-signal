@@ -13,7 +13,11 @@ Matching ladder for a raw name (first hit wins):
 Affiliations come only from alias-table rows with relation subsidiary / acquired / licensee.
 Subsidiary and acquisition edges are walked in both directions (a parent sponsoring its
 subsidiary's patents, or the reverse); a licence edge only from licensor to licensee.
-Any edge with a ``since_year`` (acquisition, licence) is valid only for records dated in or after that year.
+Any edge with a ``since_year`` (acquisition, licence) is valid only for records dated in or after that year,
+and one with an ``until_year`` (divestiture) only up to that year.
+
+Several alias tables can be loaded (the hand table first, then generated ones such as the Wikidata
+affiliations); for an alias string claimed by two tables the first wins.
 """
 
 from __future__ import annotations
@@ -158,22 +162,38 @@ class Edge:
     relation: str  # subsidiary | acquired | licensee
     since_year: int | None
     direction: str  # "up" = this entity is the child/acquiree/licensor, "down" = reverse
+    until_year: int | None = None
 
 
-def load_alias_table(path: str | Path | None) -> pd.DataFrame:
-    cols = ["alias", "entity_id", "entity_name", "relation", "since_year", "note"]
-    if path is None or not Path(path).exists():
-        if path is not None:
-            log.warning("alias table %s not found - resolving by name similarity only", path)
+ALIAS_COLUMNS = ["alias", "entity_id", "entity_name", "relation", "since_year", "until_year", "note"]
+
+
+def load_alias_table(path: str | Path | None, extra: list | tuple = ()) -> pd.DataFrame:
+    """The hand table at ``path`` plus any ``extra`` generated tables (missing extras are skipped).
+    Identity rows of an extra table whose alias string the hand table already lists are dropped."""
+    cols = ALIAS_COLUMNS
+    frames = []
+    for i, p in enumerate([path, *extra]):
+        if p is None or not Path(p).exists():
+            if p is not None and i == 0:
+                log.warning("alias table %s not found - resolving by name similarity only", p)
+            continue
+        df = pd.read_csv(p, dtype={"entity_id": str})
+        for c in cols:
+            if c not in df.columns:
+                df[c] = None
+        df["relation"] = df["relation"].fillna("self").astype(str).str.strip().str.lower()
+        for c in ("since_year", "until_year"):
+            df[c] = pd.to_numeric(df[c], errors="coerce").astype("Int64")
+        df = df.dropna(subset=["alias", "entity_id"])[cols]
+        if frames:
+            seen = set(pd.concat(frames)["alias"].astype(str).str.strip().str.casefold())
+            df = df[~(df["relation"].isin(IDENTITY_RELATIONS) & df["alias"].astype(str).str.strip().str.casefold().isin(seen))]
+            log.info("alias table %s: %d rows", Path(p).name, len(df))
+        frames.append(df)
+    if not frames:
         return pd.DataFrame(columns=cols)
-    df = pd.read_csv(path, dtype={"entity_id": str})
-    for c in cols:
-        if c not in df.columns:
-            df[c] = None
-    df["relation"] = df["relation"].fillna("self").astype(str).str.strip().str.lower()
-    df["since_year"] = pd.to_numeric(df["since_year"], errors="coerce").astype("Int64")
-    df = df.dropna(subset=["alias", "entity_id"])
-    return df[cols].reset_index(drop=True)
+    return pd.concat(frames, ignore_index=True)
 
 
 class _SortedKeyIndex:
@@ -272,30 +292,25 @@ class EntityResolver:
                 self._add_identity(r.entity_name, r.entity_id, overwrite=False)
                 self.names.setdefault(r.entity_id, r.entity_name)
         self._alias_keys = sorted(self._core)
+        self._alias_index = _SortedKeyIndex()
+        for k in self._alias_keys:
+            if len(k) >= self.min_fuzzy_len:
+                self._alias_index.add(k)
         edges = a[a["relation"].isin(EDGE_RELATIONS)]
+        until_col = "until_year" in a.columns
         for r in edges.itertuples():
             child = self._resolve_identity(r.alias).entity_id
             parent = r.entity_id
             if child == parent:
                 continue
             since = int(r.since_year) if pd.notna(r.since_year) else None
-            self._edges.setdefault(child, []).append(Edge(parent, r.relation, since, "up"))
+            until = int(r.until_year) if until_col and pd.notna(r.until_year) else None
+            self._edges.setdefault(child, []).append(Edge(parent, r.relation, since, "up", until))
             if r.relation in ("subsidiary", "acquired"):
-                self._edges.setdefault(parent, []).append(Edge(child, r.relation, since, "down"))
+                self._edges.setdefault(parent, []).append(Edge(child, r.relation, since, "down", until))
         self._cache.clear()
 
     # ------------------------------------------------------------------ resolution
-    def _fuzzy(self, key: str, choices: list[str]) -> tuple[str, float] | None:
-        if len(key) < self.min_fuzzy_len or not choices:
-            return None
-        hit = process.extractOne(key, choices, scorer=fuzz.token_sort_ratio, score_cutoff=self.threshold)
-        if hit is None:
-            return None
-        cand, score, _ = hit
-        if len(cand) < self.min_fuzzy_len:
-            return None
-        return cand, float(score)
-
     def _resolve_identity(self, raw: str) -> Resolution:
         norm, core = normalize_name(raw), core_name(raw)
         if not norm:
@@ -314,7 +329,7 @@ class EntityResolver:
             return Resolution(raw, eid, self.names.get(eid, raw), "core", 0.97)
         if len(ents) > 1:  # ambiguous core key (e.g. MERCK): never merge, keep a separate entity
             return self._new(raw, norm, norm)
-        hit = self._fuzzy(core, self._alias_keys)
+        hit = self._alias_index.best(core, self.threshold) if len(core) >= self.min_fuzzy_len else None
         if hit:
             ents = self._core[hit[0]]
             if len(ents) == 1:
@@ -365,9 +380,11 @@ class EntityResolver:
     def _edge_valid(self, e: Edge, year: int | None) -> bool:
         # an acquisition / licence / subsidiary edge with a since_year only holds for records dated in or
         # after that year (the deal closes some time during the year, so same-year records are accepted)
-        if e.since_year is not None and year is not None:
-            return year >= e.since_year
-        return True
+        if year is None:
+            return True
+        if e.since_year is not None and year < e.since_year:
+            return False
+        return not (e.until_year is not None and year > e.until_year)
 
     def _walkable(self, e: Edge) -> bool:
         # licences flow licensor -> licensee only

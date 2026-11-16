@@ -40,10 +40,19 @@ def link_cfg(cfg) -> dict:
     return lc
 
 
-def make_resolver(cfg, alias_path) -> EntityResolver:
+def make_resolver(cfg, alias_path, extra=()) -> EntityResolver:
     lc = link_cfg(cfg)
-    return EntityResolver(load_alias_table(alias_path), fuzzy_threshold=float(lc.get("fuzzy_threshold", 92)),
+    return EntityResolver(load_alias_table(alias_path, extra), fuzzy_threshold=float(lc.get("fuzzy_threshold", 92)),
                           relation_weights=lc.get("relation_weights"))
+
+
+def load_reassignments(cfg, paths) -> pd.DataFrame | None:
+    """Recorded patent transfers (stage ``ownership``) when ``link.use_reassignments`` and the file exists."""
+    if not cfg.get("link.use_reassignments", True) or not paths.patent_reassignments.exists():
+        return None
+    ra = pd.read_parquet(paths.patent_reassignments)
+    log.info("using %d recorded patent transfers on %d families", len(ra), ra["family_id"].nunique())
+    return ra
 
 
 def load_extractions(paths) -> pd.DataFrame | None:
@@ -108,7 +117,8 @@ def run(cfg) -> dict:
         model = {"weights": dict(lc["weights"]), "time_prior": lc["time_prior"], "source": "hand_set"}
         return _finish_plain(cfg, paths, lc, cands, model, out_dir)
     # ---- real: live sources (bulk download + local blocking, or per-family live queries)
-    resolver = make_resolver(cfg, paths.aliases_file)
+    resolver = make_resolver(cfg, paths.aliases_file, paths.aliases_extra)
+    reassign = load_reassignments(cfg, paths)
     ctgov = CTGovSource(paths.cache / "ctgov", lc["ctgov"]["base_url"], int(lc["ctgov"].get("page_size", 100)),
                         float(lc["ctgov"].get("min_interval_s", 0.25)))
     edgar = EdgarFTSSource(paths.cache / "sec", lc["sec"]["efts_url"], lc["sec"].get("user_agent"),
@@ -117,11 +127,12 @@ def run(cfg) -> dict:
     if mode == "bulk":
         from oncopatent.link.bulk import collect_bulk
 
-        fam, trials, sec, qlog = collect_bulk(fams, ex, resolver, ctgov, edgar, lc.get("bulk") or {}, cfg.as_of)
+        fam, trials, sec, qlog = collect_bulk(fams, ex, resolver, ctgov, edgar, lc.get("bulk") or {}, cfg.as_of,
+                                              reassignments=reassign)
     elif mode == "live":
         from oncopatent.link.live import collect_records
 
-        fam = engine.family_features(fams, ex, resolver)
+        fam = engine.family_features(fams, ex, resolver, reassignments=reassign)
         trials, sec, qlog = collect_records(fam, resolver, ctgov, edgar, float(lc.get("max_trial_lag_years", 12)),
                                             int((lc.get("live") or {}).get("max_pages", 3)))
     else:

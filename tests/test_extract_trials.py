@@ -2,6 +2,7 @@
 
 import pandas as pd
 import pytest
+from test_extract_llm import FakeClient, resp
 
 from oncopatent.extract.llm import InvalidOutput, LLMSettings, load_prompt
 from oncopatent.extract.trials import (
@@ -16,7 +17,6 @@ from oncopatent.extract.trials import (
     trial_schema,
 )
 from oncopatent.link import engine
-from test_extract_llm import FakeClient, resp
 
 
 def study(nct="NCT00000001", study_type="INTERVENTIONAL", iv_type="DRUG", name="DS-8201a", summary="A <new> ADC."):

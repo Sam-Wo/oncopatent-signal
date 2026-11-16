@@ -38,7 +38,7 @@ from oncopatent.io import df_to_markdown, read_json, setup_logging, write_json, 
 from oncopatent.link import engine
 from oncopatent.link.live import collect_records
 from oncopatent.link.sources import CTGovSource, EdgarFTSSource, sec_frame, trials_frame
-from oncopatent.link.stage import learned_model_path, link_cfg, make_resolver
+from oncopatent.link.stage import learned_model_path, link_cfg, load_reassignments, make_resolver
 
 log = logging.getLogger(__name__)
 TAG = re.compile(r"^\[(pos|neg):([a-z_]+)\]")
@@ -136,8 +136,8 @@ def run_gold(cfg, offline: bool = False, retrieval: str = "live") -> dict:
     max_lag = float(lc.get("max_trial_lag_years", 12))
     window = int(cfg["labels"]["window_years"])
     gold, pats = load_gold(gold_dir)
-    resolver = make_resolver(cfg, real.aliases_file)
-    fam = engine.family_features(gold_families(pats), None, resolver)
+    resolver = make_resolver(cfg, real.aliases_file, real.aliases_extra)
+    fam = engine.family_features(gold_families(pats), None, resolver, reassignments=load_reassignments(cfg, real))
     ctgov = CTGovSource(real.cache / "ctgov", lc["ctgov"]["base_url"], int(lc["ctgov"].get("page_size", 100)),
                         float(lc["ctgov"].get("min_interval_s", 0.25)), offline=offline)
     edgar = EdgarFTSSource(real.cache / "sec", lc["sec"]["efts_url"], lc["sec"].get("user_agent"),
@@ -286,7 +286,8 @@ def _report(cfg, real, metrics, per_pair, fam, sfx: str = "") -> None:
     feats = fam[["family_id", "priority_date", "targets", "modality", "code_keys", "assignee_entities"]].copy()
     feats["targets"] = feats["targets"].apply(lambda t: ";".join(t[:4]))
     feats["code_keys"] = feats["code_keys"].apply(lambda t: ";".join(t[:4]))
-    feats["assignee_entities"] = feats["assignee_entities"].apply(lambda t: ";".join(e for e, _ in t))
+    feats["assignee_entities"] = [";".join([e for e, _ in t] + [f"{e} (from {y})" for e, _, y in lo])
+                                  for t, lo in zip(feats["assignee_entities"], fam["later_owners"])]
     w = metrics["variants"][best]["window"]
     body = f"""Real gold set: {metrics['n_pairs']} labelled pairs ({metrics['n_positive']} positive) on {metrics['n_patents']} patents.
 Candidates retrieved live from ClinicalTrials.gov / EDGAR full-text search ({metrics['retrieval']}); every response

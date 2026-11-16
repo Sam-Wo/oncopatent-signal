@@ -136,3 +136,75 @@ ABX advanced biochemical compounds GmbH,endocyte,Endocyte,licensee,2017,licensor
 Loxo Oncology,loxo,Loxo Oncology,self,,identity row; Loxo was the RET licensee before Lilly acquired it (Feb 2019)
 "Loxo Oncology, Inc.",loxo,Loxo Oncology,self,,name variant / CT.gov sponsor before 2019
 Array Biopharma Inc,loxo,Loxo Oncology,licensee,2013,program-specific: LOXO-292/selpercatinib from Array-Loxo Drug Discovery Collaboration Agreement (3 Jul 2013; Loxo FY2016 10-K)
+GlaxoSmithKline,gsk,GlaxoSmithKline,self,,identity row (acquirer added with the deal rows below)
+GSK,gsk,GlaxoSmithKline,self,,identity row (acquirer added with the deal rows below)
+GlaxoSmithKline Intellectual Property Development Limited,gsk,GlaxoSmithKline,self,,identity row (acquirer added with the deal rows below)
+Sanofi,sanofi,Sanofi,self,,identity row (acquirer added with the deal rows below)
+Sanofi-Aventis,sanofi,Sanofi,self,,identity row (acquirer added with the deal rows below)
+Takeda,takeda,Takeda Pharmaceutical,self,,identity row (acquirer added with the deal rows below)
+Takeda Pharmaceutical Company Limited,takeda,Takeda Pharmaceutical,self,,identity row (acquirer added with the deal rows below)
+Jazz Pharmaceuticals,jazz,Jazz Pharmaceuticals,self,,identity row (acquirer added with the deal rows below)
+Jazz Pharmaceuticals Ireland Limited,jazz,Jazz Pharmaceuticals,self,,identity row (acquirer added with the deal rows below)
+Bayer,bayer,Bayer,self,,identity row (acquirer added with the deal rows below)
+Bayer AG,bayer,Bayer,self,,identity row (acquirer added with the deal rows below)
+Bayer Pharma AG,bayer,Bayer,self,,identity row (acquirer added with the deal rows below)
+Genmab,genmab,Genmab,self,,identity row (acquirer added with the deal rows below)
+Genmab A/S,genmab,Genmab,self,,identity row (acquirer added with the deal rows below)
+Ipsen,ipsen,Ipsen,self,,identity row (acquirer added with the deal rows below)
+Ipsen Pharma SAS,ipsen,Ipsen,self,,identity row (acquirer added with the deal rows below)
+MorphoSys AG,morphosys,MorphoSys,self,,identity row (acquirer added with the deal rows below)
+MorphoSys,morphosys,MorphoSys,self,,identity row (acquirer added with the deal rows below)
+"Medivation, Inc.",pfizer,Pfizer,acquired,2016,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Hospira, Inc.",pfizer,Pfizer,acquired,2015,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Arena Pharmaceuticals, Inc.",pfizer,Pfizer,acquired,2022,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Trillium Therapeutics Inc.,pfizer,Pfizer,acquired,2021,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"BIND Therapeutics, Inc.",pfizer,Pfizer,acquired,2016,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Spark Therapeutics, Inc.",roche,Roche,acquired,2019,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Ignyta, Inc.",roche,Roche,acquired,2018,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Tusk Therapeutics Ltd,roche,Roche,acquired,2018,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+ImClone Systems Incorporated,lilly,Eli Lilly,acquired,2008,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"ARMO BioSciences, Inc.",lilly,Eli Lilly,acquired,2018,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Acerta Pharma B.V.,astrazeneca,AstraZeneca,acquired,2016,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Cambridge Antibody Technology Limited,astrazeneca,AstraZeneca,acquired,2006,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Fusion Pharmaceuticals Inc.,astrazeneca,AstraZeneca,acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Gracell Biotechnologies Inc.,astrazeneca,AstraZeneca,acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"TeneoTwo, Inc.",astrazeneca,AstraZeneca,acquired,2022,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Sirna Therapeutics, Inc.",merck_msd,Merck & Co. (MSD),acquired,2006,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"ArQule, Inc.",merck_msd,Merck & Co. (MSD),acquired,2020,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+VelosBio Inc.,merck_msd,Merck & Co. (MSD),acquired,2020,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Harpoon Therapeutics, Inc.",merck_msd,Merck & Co. (MSD),acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Immune Design Corp.,merck_msd,Merck & Co. (MSD),acquired,2019,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Kosan Biosciences Incorporated,bms,Bristol Myers Squibb,acquired,2008,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"RayzeBio, Inc.",bms,Bristol Myers Squibb,acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Flexus Biosciences, Inc.",bms,Bristol Myers Squibb,acquired,2015,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Pharmacyclics LLC,abbvie,AbbVie,acquired,2015,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Stemcentrx, Inc.",abbvie,AbbVie,acquired,2016,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Allergan plc,abbvie,AbbVie,acquired,2020,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Forty Seven, Inc.",gilead,Gilead Sciences,acquired,2020,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Cell Design Labs, Inc.",gilead,Gilead Sciences,acquired,2017,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Onyx Pharmaceuticals, Inc.",amgen,Amgen,acquired,2013,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Five Prime Therapeutics, Inc.",amgen,Amgen,acquired,2021,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Micromet, Inc.",amgen,Amgen,acquired,2012,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"BioVex Group, Inc.",amgen,Amgen,acquired,2011,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Actelion Pharmaceuticals Ltd,jnj,Johnson & Johnson,acquired,2017,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Ambrx Biopharma Inc.,jnj,Johnson & Johnson,acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Cougar Biotechnology, Inc.",jnj,Johnson & Johnson,acquired,2009,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"OSI Pharmaceuticals, Inc.",astellas,Astellas Pharma,acquired,2010,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Plexxikon Inc.,daiichi_sankyo,Daiichi Sankyo,acquired,2011,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Ambit Biosciences Corporation,daiichi_sankyo,Daiichi Sankyo,acquired,2014,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"MGI Pharma, Inc.",eisai,Eisai,acquired,2008,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Morphotek, Inc.",eisai,Eisai,acquired,2007,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Tesaro, Inc.",gsk,GlaxoSmithKline,acquired,2019,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Sierra Oncology, Inc.",gsk,GlaxoSmithKline,acquired,2022,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Synthorx, Inc.",sanofi,Sanofi,acquired,2020,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Kiadis Pharma N.V.,sanofi,Sanofi,acquired,2021,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Amunix Pharmaceuticals, Inc.",sanofi,Sanofi,acquired,2022,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Millennium Pharmaceuticals, Inc.",takeda,Takeda Pharmaceutical,acquired,2008,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"ARIAD Pharmaceuticals, Inc.",takeda,Takeda Pharmaceutical,acquired,2017,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Celator Pharmaceuticals, Inc.",jazz,Jazz Pharmaceuticals,acquired,2016,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+Algeta ASA,bayer,Bayer,acquired,2014,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Vividion Therapeutics, Inc.",bayer,Bayer,acquired,2021,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+ProfoundBio US Co.,genmab,Genmab,acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Epizyme, Inc.",ipsen,Ipsen,acquired,2022,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+"Constellation Pharmaceuticals, Inc.",morphosys,MorphoSys,acquired,2021,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"
+MorphoSys AG,novartis,Novartis,acquired,2024,"deal close year from public announcements (added 2026-11-16, no per-row source yet - spot-check)"

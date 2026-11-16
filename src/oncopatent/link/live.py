@@ -93,7 +93,7 @@ def collect_records(fam: pd.DataFrame, resolver: EntityResolver, ctgov: CTGovSou
         sec_hits.extend((h, q) for h in edgar.search(q, startdt=start, enddt=end, ciks=cik))
 
     for r in fam.itertuples():
-        eids = [e for e, _ in r.assignee_entities]
+        eids = [e for e, _ in r.assignee_entities] + [e for e, *_ in getattr(r, "later_owners", ())]
         names = entity_query_names(resolver, eids, r.assignees)
         terms = [target_term(t) for t in (r.targets or [])[:2]]
         start = pd.Timestamp(r.priority_date).date().isoformat()

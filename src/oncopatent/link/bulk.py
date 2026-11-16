@@ -80,9 +80,10 @@ def sec_queries(fam: pd.DataFrame, resolver: EntityResolver) -> tuple[list[str],
     codes = list(dict.fromkeys(f'"{c}"' for cs in fam["code_keys"] for c in (cs or [])))
     cik_cache: dict = {}
     pairs: dict = {}
-    for eids, targets, modality in zip(fam["assignee_entities"], fam["targets"], fam["modality"]):
+    lo = fam["later_owners"] if "later_owners" in fam else [()] * len(fam)
+    for eids, later, targets, modality in zip(fam["assignee_entities"], lo, fam["targets"], fam["modality"]):
         ciks: list[str] = []
-        for e, _ in eids:
+        for e, *_ in tuple(eids) + tuple(later or ()):
             if e not in cik_cache:
                 cik_cache[e] = list(dict.fromkeys(c for o in resolver.closure(e, None) for c in resolver.ciks(o)))
             ciks += cik_cache[e]
@@ -132,7 +133,7 @@ def name_vocab(trials: pd.DataFrame) -> set:
 
 
 def collect_bulk(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolver: EntityResolver, ctgov: CTGovSource,
-                 edgar: EdgarFTSSource | None, bulk_cfg: dict, as_of
+                 edgar: EdgarFTSSource | None, bulk_cfg: dict, as_of, reassignments: pd.DataFrame | None = None
                  ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     """Returns (family features, trials frame, sec frame, query log). Trials come first so the
     family token sets can be restricted to the intervention-name vocabulary."""
@@ -141,7 +142,7 @@ def collect_bulk(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolver:
     trials = fetch_trials_bulk(ctgov, first, last, page_size=int(bulk_cfg.get("ctgov_page_size", 1000)))
     vocab = name_vocab(trials)
     log.info("CT.gov bulk: %d studies, %d distinct intervention names; building family features", len(trials), len(vocab))
-    fam = engine.family_features(fams, extractions, resolver, token_vocab=vocab)
+    fam = engine.family_features(fams, extractions, resolver, token_vocab=vocab, reassignments=reassignments)
     qlog = {"mode": "bulk", "ctgov_years": [first, last], "n_trials": len(trials),
             "ctgov_http_requests": ctgov.http.n_requests, "ctgov_cache_hits": ctgov.http.n_cache_hits}
     if edgar is not None:

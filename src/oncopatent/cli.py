@@ -36,8 +36,9 @@ STAGES: dict[str, str] = {
     # run by name only (not part of 'all' / 'from:'): needs the link stage's CT.gov download, and its
     # output is read by the next link run (real data: link -> extract_trials (chunked) -> link)
     "extract_trials": "oncopatent.extract.trials:run",
+    "ownership": "oncopatent.ingest.ownership:run",
 }
-ON_DEMAND = {"extract_trials"}
+ON_DEMAND = {"extract_trials", "ownership"}
 
 
 def resolve(stage: str):

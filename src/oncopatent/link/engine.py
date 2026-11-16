@@ -189,10 +189,11 @@ def _tokens(texts: pd.Series, vocab: set | None, chunk: int = 20_000) -> list[fr
 
 
 def family_features(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolver: EntityResolver,
-                    token_vocab: set | None = None) -> pd.DataFrame:
-    """One row per family: priority_date, assignee entities (+ match scores), targets, primary target,
-    modality, development-code keys, and a token set of the text for the intervention-name bridge
-    (restricted to ``token_vocab`` when given: tokens are only ever compared with record names)."""
+                    token_vocab: set | None = None, reassignments: pd.DataFrame | None = None) -> pd.DataFrame:
+    """One row per family: priority_date, assignee entities (+ match scores), later owners from recorded
+    transfers (entity, match score, since year), targets, primary target, modality, development-code keys,
+    and a token set of the text for the intervention-name bridge (restricted to ``token_vocab`` when
+    given: tokens are only ever compared with record names)."""
     f = fams[["family_id", "priority_date", "assignees", "title", "abstract", "claims"]].copy()
     f["assignees"] = f["assignees"].apply(_as_list)
     texts = (f["title"].fillna("") + " . " + f["abstract"].fillna("") + " . " + f["claims"].fillna(""))
@@ -225,7 +226,39 @@ def family_features(fams: pd.DataFrame, extractions: pd.DataFrame | None, resolv
     res = resolver.resolve_all([a for lst in f["assignees"] for a in lst])
     f["assignee_entities"] = f["assignees"].apply(
         lambda lst: tuple(dict.fromkeys((res[a].entity_id, res[a].match_score) for a in lst if a in res)))
+    f["later_owners"] = later_owners(f, reassignments, resolver)
     return f.drop(columns=["title", "abstract", "claims"])
+
+
+def later_owners(f: pd.DataFrame, reassignments: pd.DataFrame | None, resolver: EntityResolver) -> list[tuple]:
+    """Per family: ((entity, match score, since year), ...) for recorded transfers to an owner that is
+    not already a front-page assignee (earliest transfer year per entity)."""
+    empty = [()] * len(f)
+    if reassignments is None or not len(reassignments):
+        return empty
+    ra = reassignments[reassignments["family_id"].isin(set(f["family_id"]))]
+    if ra.empty:
+        return empty
+    res = resolver.resolve_all(ra["new_owner"])
+    by_fam: dict = defaultdict(dict)
+    for fid, name, y in zip(ra["family_id"], ra["new_owner"], ra["since_year"]):
+        r = res.get(str(name).strip())
+        if r is None or pd.isna(y):
+            continue
+        cur = by_fam[fid].get(r.entity_id)
+        if cur is None or int(y) < cur[1]:
+            by_fam[fid][r.entity_id] = (r.match_score, int(y))
+    out = []
+    for fid, ents in zip(f["family_id"], f["assignee_entities"]):
+        own = {e for e, _ in ents}
+        lo = by_fam.get(fid, {})
+        out.append(tuple(sorted((e, ms, y) for e, (ms, y) in lo.items() if e not in own)))
+    return out
+
+
+def party_entities(row_assignees, row_later=()) -> list[tuple]:
+    """Front-page assignees (always parties) + later owners (parties from their transfer year on)."""
+    return [(e, ms, None) for e, ms in row_assignees] + [tuple(x) for x in (row_later or ())]
 
 
 # ----------------------------------------------------------------------------- records
@@ -320,13 +353,15 @@ def generate_candidates(fam: pd.DataFrame, rec: pd.DataFrame, resolver: EntityRe
 
     def aff(eids) -> list[str]:
         out = set()
-        for eid, _ in eids:
+        for eid, *_ in eids:
             if eid not in closure_cache:
                 closure_cache[eid] = list(resolver.closure(eid, None))
             out.update(closure_cache[eid])
         return list(out)
 
-    fe = pd.DataFrame({"family_id": fam["family_id"], "ent": fam["assignee_entities"].apply(aff)})
+    lo = fam["later_owners"] if "later_owners" in fam else pd.Series([()] * len(fam), index=fam.index)
+    fe = pd.DataFrame({"family_id": fam["family_id"],
+                       "ent": [aff(tuple(a) + tuple(b)) for a, b in zip(fam["assignee_entities"], lo)]})
     fe = _explode_index(fe, "family_id", "ent", "ent")
     re_ = pd.DataFrame({"rix": rec.index, "ent": rec["parties"].apply(lambda ps: [p[0] for p in ps])})
     re_ = _explode_index(re_, "rix", "ent", "ent")
@@ -412,17 +447,24 @@ def score_candidates(pairs: pd.DataFrame, fam: pd.DataFrame, rec: pd.DataFrame, 
     if cur:
         years = np.where(R["source"].to_numpy() == "ctgov", int(cur), years)
 
+    assigned_w = float(rw.get("assigned", 0.95))
+    lo = F["later_owners"].to_numpy() if "later_owners" in F else [()] * len(F)
     memo: dict = {}
     a_scores, relations, a_ents, s_ents = [], [], [], []
-    for fe, parties, y in zip(F["assignee_entities"].to_numpy(), R["parties"].to_numpy(), years):
-        key = (fe, parties, int(y))
+    for fe, fl, parties, y in zip(F["assignee_entities"].to_numpy(), lo, R["parties"].to_numpy(), years):
+        key = (fe, fl, parties, int(y))
         if key not in memo:
             best = (0.0, "none", None, None)
-            for eid, ms in fe:
+            for eid, ms, since in party_entities(fe, fl):
+                if since is not None and int(y) < since:
+                    continue  # transferred after the record: not yet this owner's program
                 for pid, ps, is_lead in parties:
                     rel, w = resolver.affiliation(eid, pid, int(y))
                     if w <= 0:
                         continue
+                    if since is not None:
+                        w *= assigned_w
+                        rel = "assigned" if rel == "self" else f"assigned+{rel}"
                     s = w * ms * ps * (1.0 if is_lead else collab_w)
                     r_lbl = rel if is_lead else ("collaborator" if rel == "self" else f"collaborator+{rel}")
                     if s > best[0]:
@@ -543,9 +585,10 @@ def fit_weights(cands: pd.DataFrame, y: np.ndarray, C: float = 1.0) -> dict:
 
 def link_records(fams: pd.DataFrame, extractions: pd.DataFrame | None, trials: pd.DataFrame | None,
                  sec: pd.DataFrame | None, resolver: EntityResolver, link_cfg: dict,
-                 weights: dict | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+                 weights: dict | None = None, reassignments: pd.DataFrame | None = None
+                 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """End-to-end: returns (scored candidates, family features, records)."""
-    fam = family_features(fams, extractions, resolver)
+    fam = family_features(fams, extractions, resolver, reassignments=reassignments)
     rec = records_frame(trials, sec, resolver)
     rec, _ = drop_common_names(fam, rec, link_cfg.get("name_bridge_max_families"))
     pairs = generate_candidates(fam, rec, resolver, float(link_cfg.get("max_trial_lag_years", 12)),

@@ -9,6 +9,7 @@ acquisitions are handled, the evaluation design and the known limitations. The n
 python -m oncopatent run link                 # synthetic: local sources + seed alias table + evaluation
 python -m oncopatent run link --set project.dataset=real   # bulk CT.gov + lean EDGAR, data/aliases/company_aliases.csv
 python -m oncopatent run extract_trials --set project.dataset=real --set extract.trials.extractor=llm  # trial targets (§1.5b), then link again
+python -m oncopatent run ownership --set project.dataset=real   # USPTO transfers + Wikidata ownership (§1.5c), then link again
 python -m oncopatent.link.gold                # real gold-set evaluation (live, cached)
 python -m oncopatent.link.gold --retrieval bulk   # same, with the corpus-scale retrieval of the real stage
 python -m oncopatent.link.gold --offline      # same, replayed from data/real/cache/ only
@@ -210,6 +211,50 @@ excluded.
 - **Use:** the next `link` run replaces the text-matched trial targets and modality with the LLM
   answers and adds the LLM codes (`extract.trials.apply_trial_extractions`).
 - **Pilot:** 40 trials, of which text matching found a target for 2 and the LLM for 34.
+
+### 1.5c Ownership changes at corpus scale (stage `ownership`)
+
+The strict rule needs a party match, so a patent whose asset was sold or licensed can only link
+through the alias table or a shared development code. The hand table was built for the gold set
+(30 companies), and early patents rarely name a code, so at corpus scale most sold assets would be
+missed. That bias falls on small biotechs and universities, the out-licensing case the project is
+about. `python -m oncopatent run ownership --set project.dataset=real` adds two public sources:
+
+| source | what it adds | real run (2026-11-16) |
+|---|---|---|
+| **USPTO patent assignments** (OCE Patent Assignment Dataset). Read from the release CSVs when present (`ownership.uspto.csv_dir`; the 2023 release covers 1970–2023, but data.uspto.gov needs a free ODP API key), else from the BigQuery copy `patents-public-data.uspto_oce_assignment` (2016 release) | recorded transfers of our US publications: company assignments, mergers, name changes (employer assignments, security interests and releases dropped). The new owner becomes a **later owner** of the family, a party from the transfer year on (relation `assigned`, weight `relation_weights.assigned` 0.95; earlier records get no affiliation) | 312k US publications looked up (1.7 GB of the BigQuery free tier); 40,443 transfers on 19,573 families, 7.7k of them to an owner that is not on the front page |
+| **Wikidata** company ownership (parent organisation P749, has subsidiary P355, owned by P127 inside the pharma/biotech universe), with start/end dates | generated alias rows in `data/aliases/wikidata_affiliations.csv`, loaded after the hand table (`paths.aliases_extra`); end dates become `until_year` (divestitures) | 1,791 pharma/biotech organisations → 1,213 rows, 651 entities; 113 dated acquisitions, 139 same-name subsidiaries |
+
+Rules that keep Wikidata from hurting resolution:
+
+- **The hand table wins.** A Wikidata company whose name matches a hand-table name becomes that
+  entity, unless another, unconnected Wikidata company uses the same name ("Merck" is both Merck & Co.
+  and Merck KGaA). A subsidiary whose normalised or core name equals its parent's (Novartis Pharma AG)
+  is merged into the parent. Names that two entities would share are dropped, and so is any Wikidata
+  name whose core key belongs to a different hand entity: "Novartis Pharma GmbH" must keep resolving
+  to Novartis through its core key NOVARTIS. A check over all 407k distinct assignee and sponsor
+  names found this case (Bayer, Novartis and Takeda names had moved to new entities) before the fix.
+  The same check found Wikidata alternative names with a generic core ("California Life Company" for
+  Calico, "INC Research" for Syneos) claiming thousands of unrelated names, so an alternative or
+  official name is kept only when it shares a word with the company's label, and core keys shorter
+  than 4 characters are dropped.
+- **No undated acquisitions.** Wikidata rarely dates an acquisition (94 of 933 pharma ownership
+  statements; Seagen, Array and Loxo have none). An undated edge is kept as an always-valid
+  `subsidiary` only when child and parent share a name token (Pfizer Ireland, MSD Finland). An
+  independently named child (Medivation, Spark, Kite) is an acquisition of unknown date. It is dated
+  by the child's dissolution year when Wikidata has one, and otherwise left out and listed in
+  `data/aliases/wikidata_undated_review.csv`. An always-valid edge would link the acquirer's pre-deal
+  trials to the target's patents.
+- **Hand-dated deals.** The hand table gained 54 well-known oncology acquisitions with their closing
+  year (Medivation → Pfizer 2016, Pharmacyclics → AbbVie 2015, Tesaro → GSK 2019, Micromet → Amgen
+  2012, ...) and identity rows for eight acquirers. These rows note that the year comes from public
+  announcements and needs a source check.
+
+**Effect on the gold set: none so far.** The gold companies were already in the hand table, and no
+gold prediction changes (bulk F1 0.678, live 0.643, both from the strict rule while trial targets are
+pending). The effect shows only at corpus scale. Licences remain the gap: neither source records them
+(USPTO licence recordings are rare). SEC exhibits with licence agreements are the next source, and
+Exhibit 21 subsidiary lists would date acquisitions by first appearance.
 
 ### 1.6 Learned weights
 

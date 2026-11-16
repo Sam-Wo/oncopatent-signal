@@ -19,6 +19,8 @@ paths:
   reports_root: reports      # reports/{dataset}/NN_stage.md
   gold_dir: data/gold        # hand-curated gold sets (real data, versioned)
   aliases_file: data/aliases/company_aliases.csv  # hand-maintained alias/affiliation table (real)
+  # generated alias tables, loaded after the hand table (which wins on any conflict); missing files are skipped
+  aliases_extra: [data/aliases/wikidata_affiliations.csv]
 
 synthetic:
   n_families: 6000           # oncology families (decoys added on top)
@@ -69,6 +71,18 @@ ingest:
     - tnf-alpha
     - tnf alpha
   english_preference: [WO, US, EP, GB, CA, AU]   # representative publication choice per family
+
+# on-demand stage `ownership` (python -m oncopatent run ownership --set project.dataset=real):
+# ownership changes the patent front page does not show. See src/oncopatent/ingest/ownership.py.
+ownership:
+  sources: [wikidata, uspto]
+  uspto:
+    csv_dir: null            # folder with the OCE release CSVs (2023 release; needs an ODP API key). null = data/real/raw/uspto_assignment
+    keys_table: oncopatent-signal.oncopatent.us_doc_keys   # BigQuery fallback (2016 release): our US doc numbers are uploaded here
+  wikidata:
+    user_agent: "research-script/0.1 (python-requests)"
+    min_interval_s: 1.0
+    offline: false           # true = only cached SPARQL answers (data/real/cache/wikidata)
 
 extract:
   # rules | llm | hybrid. llm/hybrid fall back to rules (with a warning) when the provider is unavailable.
@@ -141,7 +155,7 @@ link:
   weights_source: auto
   fuzzy_threshold: 92        # rapidfuzz token_sort_ratio on core names (0-100)
   # curated alias-table edges are near-certain affiliations; program identity is left to target/modality/time
-  relation_weights: {self: 1.0, former_name: 1.0, subsidiary: 0.95, acquired: 0.95, licensee: 0.9, collaborator: 0.8}
+  relation_weights: {self: 1.0, former_name: 1.0, subsidiary: 0.95, acquired: 0.95, licensee: 0.9, collaborator: 0.8, assigned: 0.95}
   time_prior:                # hand-set lag prior on (program first record - priority date), years
     median_years: 2.5
     sigma: 0.7
@@ -158,6 +172,9 @@ link:
   # intervention-name bridge: drop names found in more than this many family texts (comparators, standard of
   # care, procedures). null = keep all (fine for small corpora; at 387k real families "imatinib" bridges thousands)
   name_bridge_max_families: 50
+  # recorded patent transfers (stage `ownership`, processed/patent_reassignments.parquet): the new owner is a party
+  # of the family from the transfer year on (relation `assigned`). Ignored when the file does not exist.
+  use_reassignments: true
   use_target_modality_block: true
   # CT.gov shows the *current* lead sponsor (an acquirer on trials run before the deal). true = evaluate
   # acquisition/licence dates of CT.gov sponsors at the as-of year (real data only; gold: +2 TP, see docs/linking.md)

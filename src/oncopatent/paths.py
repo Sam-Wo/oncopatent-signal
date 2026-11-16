@@ -32,6 +32,7 @@ class Paths:
         self.reports = _abs(cfg["paths"]["reports_root"]) / ds
         self.gold = _abs(cfg["paths"]["gold_dir"])
         self.aliases_file = _abs(cfg["paths"]["aliases_file"])
+        self.aliases_extra = [_abs(x) for x in (cfg["paths"].get("aliases_extra") or [])]
         self.window = int(cfg["labels"]["window_years"])
 
     def ensure(self) -> Paths:
@@ -81,6 +82,10 @@ class Paths:
     @property
     def trial_extraction_cache(self) -> Path:
         return self.cache / "trial_extraction"
+
+    @property
+    def patent_reassignments(self) -> Path:  # stage `ownership`: recorded US transfers, one row per new owner
+        return self.processed / "patent_reassignments.parquet"
 
     # ---------------- 3. linking ----------------
     @property

@@ -1,0 +1,183 @@
+alias,entity_id,entity_name,child_qid,parent_qid,prop,parent_is_hand_entity
+Amylin Pharmaceuticals,astrazeneca,AstraZeneca,Q482044,Q731938,P749,True
+H.C. Starck,bayer,Bayer,Q1562511,Q152051,P355,True
+Jenapharm,bayer,Bayer,Q1686818,Q152051,P355,True
+Euroservices,bayer,Bayer,Q1378269,Q152051,P355,True
+Covestro,bayer,Bayer,Q812142,Q152051,P355,True
+Dr. Scholl's,bayer,Bayer,Q17019662,Q152051,P749,True
+The Climate Corporation,bayer,Bayer,Q7723390,Q152051,P749,True
+Cilag AG,jnj,Johnson & Johnson,Q1091915,Q333718,P749,True
+Ethicon Inc.,jnj,Johnson & Johnson,Q3733763,Q333718,P749,True
+Auris Health (United States),jnj,Johnson & Johnson,Q56585141,Q333718,P355,True
+LifeScan,jnj,Johnson & Johnson,Q6544627,Q333718,P355,True
+Alza,jnj,Johnson & Johnson,Q4738813,Q333718,P355,True
+AbioMed,jnj,Johnson & Johnson,Q4667884,Q333718,P355,True
+Mentor Worldwide LLC,jnj,Johnson & Johnson,Q6817592,Q333718,P355,True
+Cordis Corporation,jnj,Johnson & Johnson,Q4698292,Q333718,P355,True
+Dabao,jnj,Johnson & Johnson,Q109411893,Q333718,P749,True
+Synthes,jnj,Johnson & Johnson,Q503072,Q333718,P749,True
+Ethicon Endo-Surgery,jnj,Johnson & Johnson,Q5403439,Q333718,P749,True
+Listerine,jnj,Johnson & Johnson,Q944073,Q333718,P749,True
+Avidity Biosciences,novartis,Novartis,Q137920048,Q507154,P749,True
+ALCON MANAGEMENT SA,novartis,Novartis,Q684825,Q507154,P355,True
+Sandoz,novartis,Novartis,Q528468,Q507154,P355,True
+Medicines Company (United States),novartis,Novartis,Q30269053,Q507154,P749,True
+Sandoz,novartis,Novartis,Q528468,Q507154,P749,True
+Ciba Vision,novartis,Novartis,Q642304,Q507154,P749,True
+G. D. Searle & Company,pfizer,Pfizer,Q198605,Q206921,P749,True
+Zoetis,pfizer,Pfizer,Q8073337,Q206921,P355,True
+ChapStick product line,pfizer,Pfizer,Q1062613,Q206921,P749,True
+Zentiva,sanofi,Sanofi,Q189902,Q158205,P355,True
+Zentiva,sanofi,Sanofi,Q51905400,Q158205,P355,True
+Shantha Biotechnics,sanofi,Sanofi,Q7489045,Q158205,P355,True
+Bioverativ,sanofi,Sanofi,Q28155329,Q158205,P749,True
+Zentiva,sanofi,Sanofi,Q51905400,Q158205,P749,True
+Theraplix,sanofi,Sanofi,Q7782530,Q158205,P749,True
+Medical Union Pharmaceuticals,wd:Q4671041,ACDIMA,Q12194029,Q4671041,P749,False
+Byk Gulden,wd:Q4672907,Accumulatoren-Fabrik AFA,Q1018521,Q4672907,P749,False
+Shwapno,wd:Q13057335,Advanced Chemical Industries,Q115664015,Q13057335,P749,False
+Al Sirona (Luxembourg) Acquisition,wd:Q379801,Advent International,Q110731211,Q379801,P749,False
+Zentiva,wd:Q379801,Advent International,Q189902,Q379801,P749,False
+Calico,wd:Q20800404,Alphabet Inc.,Q14932155,Q20800404,P749,False
+Byk Gulden,wd:Q837298,Altana,Q1018521,Q837298,P749,False
+Veloxis Pharmaceuticals,wd:Q720489,Asahi Kasei,Q7919317,Q720489,P355,False
+Celgard,wd:Q720489,Asahi Kasei,Q122199856,Q720489,P749,False
+Priceline,wd:Q4824558,Australian Pharmaceutical Industries,Q7242652,Q4824558,P355,False
+Verenium Corporation,wd:Q9401,BASF,Q7921231,Q9401,P749,False
+Tanabe Pharma,wd:Q803873,Bain Capital,Q6883161,Q803873,P749,False
+Medicis Pharmaceutical,wd:Q1700871,Bausch Health,Q6806775,Q1700871,P749,False
+FlowJo LLC,wd:Q813780,Becton Dickinson,Q106573956,Q813780,P355,False
+Accuris Instruments,wd:Q117192945,Benchmark Scientific,Q117193110,Q117192945,P749,False
+Praha Vaccines,wd:Q91808236,Bilthoven Biologicals,Q97498053,Q91808236,P127,False
+Syngene International (India),wd:Q487694,Biocon (Switzerland),Q30260732,Q487694,P355,False
+Wells Consultants,wd:Q93738703,Bizybiz LLC,Q93738259,Q93738703,P749,False
+Ayumi Pharmaceutical,wd:Q880942,Blackstone Group,Q22126269,Q880942,P749,False
+Upsher-Smith Laboratories,wd:Q140646051,Bora Pharmaceuticals,Q7899254,Q140646051,P749,False
+Recordati,wd:Q1024566,CVC Capital Partners,Q1452068,Q1024566,P749,False
+Phytotech Labs,wd:Q117187826,Calibre Scientific,Q117187842,Q117187826,P749,False
+Novartis-MIT Center for Continuous Manufacturing,wd:Q1074758,Chiron Corporation,Q36874935,Q1074758,P355,False
+Ibwave solutions,wd:Q5842736,Corning Inc.,Q5984946,Q5842736,P355,False
+Alliance Fiber Optic Products,wd:Q5842736,Corning Inc.,Q16974647,Q5842736,P355,False
+Praha Vaccines,wd:Q97498127,Cyrus Poonawalla Group,Q97498053,Q97498127,P749,False
+medpex,wd:Q230343,DocMorris,Q46552026,Q230343,P355,False
+Salcobrand,wd:Q99521082,Empresas SB,Q2877054,Q99521082,P749,False
+Mentor Worldwide LLC,wd:Q3733763,Ethicon Inc.,Q6817592,Q3733763,P749,False
+Ocean Drop,wd:Q23777937,Eurofarma,Q136484639,Q23777937,P749,False
+Biomica (Israel),wd:Q6981538,Evogene Ltd,Q107519036,Q6981538,P355,False
+Swissmedic,wd:Q688584,Federal Department of Home Affairs,Q681332,Q688584,P749,False
+Peking University Resources (Holdings),wd:Q4384042,Founder Technology,Q11084897,Q4384042,P355,False
+Quirónsalud Hospital Group,wd:Q131316469,Fresenius Helios,Q5886225,Q131316469,P355,False
+AstaReal AB,wd:Q104480543,Fuji Chemical Industries (Japan),Q139550713,Q104480543,P749,False
+Amavita,wd:Q1491819,Galenica,Q93733901,Q1491819,P355,False
+Global Corn Group,wd:Q5570140,Global Bio-Chem,Q10935480,Q5570140,P749,False
+Kelheim Fibres,wd:Q542511,Hoechst,Q1738173,Q542511,P355,False
+Aktien-Gesellschaft für Stickstoffdünger,wd:Q542511,Hoechst,Q107039858,Q542511,P355,False
+Ruhrchemie Aktiengesellschaft,wd:Q542511,Hoechst,Q2175062,Q542511,P355,False
+Schwarzkopf,wd:Q542511,Hoechst,Q2254291,Q542511,P355,False
+Linguamatics (United Kingdom),wd:Q305473,"IQVIA Holdings, Inc.",Q30290280,Q305473,P749,False
+Advanced Liquid Logic,wd:Q2068984,Illumina,Q30253440,Q2068984,P355,False
+bioMérieux,wd:Q3151778,Institut Mérieux,Q2904021,Q3151778,P355,False
+Transgene,wd:Q3151778,Institut Mérieux,Q17146403,Q3151778,P749,False
+Berna Biotech,wd:Q3005506,Janssen Vaccines,Q658004,Q3005506,P749,False
+McNeil Consumer Healthcare,wd:Q118905792,Kenvue,Q6802523,Q118905792,P749,False
+Mielparque,wd:Q4042332,Kowa,Q6843792,Q4042332,P355,False
+Kowabo,wd:Q4042332,Kowa,Q11613359,Q4042332,P355,False
+Nagoya Castle Co.,wd:Q4042332,Kowa,Q11323761,Q4042332,P749,False
+Nagoya Kanko Hotel,wd:Q4042332,Kowa,Q11415250,Q4042332,P749,False
+Espacio Enterprise,wd:Q4042332,Kowa,Q114732506,Q4042332,P749,False
+Eau Thermale Avène,wd:Q626597,Laboratoires Pierre Fabre,Q139088486,Q626597,P355,False
+Laboratoire de Biodiversité et Biotechnologies Microbiennes,wd:Q626597,Laboratoires Pierre Fabre,Q33121447,Q626597,P749,False
+Kraftwerk Reckingen,wd:Q674216,Lonza Group,Q1786185,Q674216,P355,False
+Lundbeck,wd:Q29207100,Lundbeckfond Invest,Q902171,Q29207100,P749,False
+Seven Seas Limited,wd:Q156959,Merck SLU,Q7457398,Q156959,P355,False
+Antibiotice Iași,wd:Q4294363,Ministry of Health,Q574884,Q4294363,P749,False
+Agracetus,wd:Q207983,Monsanto,Q4693694,Q207983,P355,False
+Delta & Pine Land Company,wd:Q207983,Monsanto,Q15378740,Q207983,P355,False
+Cetus Corporation,wd:Q207983,Monsanto,Q5065711,Q207983,P355,False
+NutraSweet,wd:Q207983,Monsanto,Q13479580,Q207983,P355,False
+Meda AB,wd:Q899010,Mylan,Q1881327,Q899010,P749,False
+Alphapharm,wd:Q899010,Mylan,Q4735264,Q899010,P749,False
+Bioderma,wd:Q125550412,NAOS,Q16951811,Q125550412,P749,False
+Univax,wd:Q6956843,Nabi Biopharmaceuticals,Q30253704,Q6956843,P355,False
+PrimerDesign,wd:Q85789917,Novacyt,Q7243394,Q85789917,P749,False
+Xellia,wd:Q17513197,Novo Nordisk (Algeria),Q16325111,Q17513197,P749,False
+Catalent,wd:Q17513197,Novo Nordisk (Algeria),Q19866242,Q17513197,P749,False
+Kobayashi Kako,wd:Q906055,Orix,Q104153906,Q906055,P749,False
+Daiya,wd:Q5216177,Otsuka (United Kingdom),Q5209837,Q386434,P355,False
+Crystal Geyser Water Company,wd:Q5216177,Otsuka (United Kingdom),Q11299197,Q386434,P749,False
+Pharmavite,wd:Q5216177,Otsuka (United Kingdom),Q7180840,Q386434,P749,False
+Taiho Pharmaceutical,wd:Q5216177,Otsuka (United Kingdom),Q7675986,Q5216177,P749,False
+goGermline Technology,wd:Q63565018,Ozgene,Q64216492,Q63565018,P749,False
+Corporation of European Pharmaceutical Distributors,wd:Q24941862,Pelion S.A.,Q135441938,Q24941862,P749,False
+Dr. Max,wd:Q150437,Penta Investments Limited,Q56317371,Q150437,P749,False
+Caliper Life Sciences,wd:Q2066858,PerkinElmer,Q5021374,Q2066858,P749,False
+Absorption Systems,wd:Q105169385,Pharmaron,Q61934282,Q105169385,P355,False
+Nomeco,wd:Q871799,Phoenix Pharmahandel,Q12329108,Q871799,P749,False
+Tamro,wd:Q871799,Phoenix Pharmahandel,Q4355432,Q871799,P749,False
+"Tamro, UAB",wd:Q871799,Phoenix Pharmahandel,Q16857407,Q871799,P355,False
+BENU,wd:Q871799,Phoenix Pharmahandel,Q62562792,Q871799,P355,False
+Apotek 1 Gruppen,wd:Q871799,Phoenix Pharmahandel,Q4780214,Q871799,P355,False
+Help Net,wd:Q871799,Phoenix Pharmahandel,Q12729923,Q871799,P749,False
+Chimpharm,wd:Q4481273,Polpharma,Q12569085,Q4481273,P355,False
+Siam Bioscience,wd:Q751825,Privy Purse Bureau,Q114355644,Q751825,P749,False
+OUAI,wd:Q212405,Procter & Gamble,Q111820312,Q212405,P355,False
+Braun,wd:Q212405,Procter & Gamble,Q631220,Q212405,P355,False
+Gillette,wd:Q212405,Procter & Gamble,Q503592,Q212405,P355,False
+Ferrara Candy Company,wd:Q212405,Procter & Gamble,Q5445249,Q212405,P355,False
+Clairol,wd:Q212405,Procter & Gamble,Q3678986,Q212405,P355,False
+Tide Cleaners,wd:Q212405,Procter & Gamble,Q66048841,Q212405,P355,False
+Wella,wd:Q212405,Procter & Gamble,Q702674,Q212405,P355,False
+New Chapter,wd:Q212405,Procter & Gamble,Q112649304,Q212405,P749,False
+P&G Japan,wd:Q212405,Procter & Gamble,Q11335979,Q212405,P749,False
+Pantene,wd:Q212405,Procter & Gamble,Q1353013,Q212405,P749,False
+Max Factor,wd:Q212405,Procter & Gamble,Q2354647,Q212405,P749,False
+The Art of Shaving,wd:Q212405,Procter & Gamble,Q4050940,Q212405,P749,False
+Wella,wd:Q212405,Procter & Gamble,Q702674,Q212405,P749,False
+Safeguard,wd:Q212405,Procter & Gamble,Q7398564,Q212405,P749,False
+Charmin,wd:Q212405,Procter & Gamble,Q922032,Q212405,P749,False
+Rigla,wd:Q4381702,Protek,Q4394431,Q4381702,P749,False
+Verogen,wd:Q315287,Qiagen (United Kingdom),Q138520595,Q315287,P749,False
+EUROIMMUN Medizinische Labordiagnostika AG (Germany),wd:Q120467527,Revvity Inc.,Q1375011,Q120467527,P355,False
+BioLegend,wd:Q120467527,Revvity Inc.,Q4914628,Q120467527,P355,False
+Mentholatum,wd:Q7359845,Rohto Pharmaceutical (United Kingdom),Q1042422,Q7359845,P749,False
+Nanolek,wd:Q2279155,Rusnano,Q55663980,Q2279155,P749,False
+Hemofarm a.d.,wd:Q327169,STADA Arzneimittel,Q1492472,Q327169,P749,False
+C. F. Asche,wd:Q563556,Schering AG,Q107177384,Q563556,P355,False
+W. Spindler,wd:Q563556,Schering AG,Q1657820,Q563556,P355,False
+Vereinigte Fabriken photographischer Papiere,wd:Q563556,Schering AG,Q107027007,Q563556,P355,False
+Zeche Concordia,wd:Q563556,Schering AG,Q169739,Q563556,P355,False
+Alpine Chemische AG,wd:Q563556,Schering AG,Q107148172,Q563556,P355,False
+Bilthoven Biologicals,wd:Q3480001,Serum Institute of India,Q91808236,Q3480001,P749,False
+Xiamen Chinese Medicine Factory,wd:Q104876809,Shanghai Pharmaceuticals,Q123398694,Q104876809,P749,False
+Chemist King Discount Pharmacy,wd:Q7512351,Sigma Healthcare Limited,Q63367667,Q7512351,P355,False
+Discount Drug Stores,wd:Q7512351,Sigma Healthcare Limited,Q63367781,Q7512351,P355,False
+Amcal,wd:Q7512351,Sigma Healthcare Limited,Q63367373,Q7512351,P355,False
+PharmaSave,wd:Q7512351,Sigma Healthcare Limited,Q63367906,Q7512351,P355,False
+Supelco Inc,wd:Q680841,Sigma-Aldrich,Q115484300,Q680841,P749,False
+"Beijing Institute of Biological Products Co., Ltd",wd:Q27892807,Sinopharm Group,Q98681733,Q27892807,P355,False
+"Wuhan Institute of Biological Products Co., Ltd.",wd:Q27892807,Sinopharm Group,Q98681645,Q27892807,P355,False
+Changchun Institute of Biological Products,wd:Q27892807,Sinopharm Group,Q30274103,Q27892807,P355,False
+National Vaccine and Serum Institute,wd:Q27892807,Sinopharm Group,Q30282251,Q27892807,P749,False
+Nordion,wd:Q106294877,Sotera Health Company,Q907227,Q106294877,P749,False
+Glaxo SmithKline Korea Inc.,wd:Q7616372,Stiefel Laboratories,Q124499545,Q7616372,P127,False
+Healthguard Pharmacy Limited,wd:Q138335172,Sunshine Healthcare Lanka Ltd,Q138335177,Q138335172,P749,False
+Biofermin Seiyaku,wd:Q11436726,Taisho Pharmaceutical,Q11330474,Q11436726,P749,False
+"Pharmaceutical Plant of Controlled Drugs, FDA, MoHW",wd:Q15914561,Taiwan Food and Drug Administration,Q113127423,Q15914561,P749,False
+Medicago,wd:Q6883161,Tanabe Pharma,Q30283010,Q6883161,P749,False
+Stelic (Japan),wd:Q6883161,Tanabe Pharma,Q30269333,Q6883161,P749,False
+IBL Hamburg GmbH,wd:Q2398881,Tecan,Q18168665,Q2398881,P749,False
+IVAX International,wd:Q898750,Teva Pharmaceutical Industries Ltd.,Q65737285,Q898750,P749,False
+Applied Biosystems,wd:Q643674,Thermo Fisher Scientific Inc.,Q2040291,Q643674,P749,False
+Affymetrix,wd:Q643674,Thermo Fisher Scientific Inc.,Q2826104,Q643674,P749,False
+Lift Labs,wd:Q16867895,Verily Life Sciences,Q28000367,Q16867895,P355,False
+"STADA Latvia, SIA",wd:Q16477323,Walmark,Q131994346,Q16477323,P749,False
+Sinopharm Star Shark,wd:Q123398751,Xiamen Light Industry Group,Q123398729,Q123398751,P749,False
+Complete Genomics,wd:Q110903052,wd:Q110903052,Q2069413,Q110903052,P355,False
+Fujirebio,wd:Q11279358,wd:Q11279358,Q5507470,Q11279358,P749,False
+Complete Genomics,wd:Q115806532,wd:Q115806532,Q2069413,Q115806532,P749,False
+Eapteka,wd:Q18398598,wd:Q18398598,Q110253378,Q18398598,P355,False
+Stiefel Laboratories,wd:Q212322,wd:Q212322,Q7616372,Q212322,P355,False
+Sirtris Pharmaceuticals,wd:Q212322,wd:Q212322,Q7530650,Q212322,P749,False
+Przemysłowo-Handlowe Zakłady Chemiczne Ludwik Spiess i Syn S.A.,wd:Q63125675,wd:Q63125675,Q11829007,Q63125675,P749,False
+"GL Pharma Vilnius, UAB",wd:Q66689073,wd:Q66689073,Q131947897,Q66689073,P749,False
+"GL Pharma Riga, SIA",wd:Q66689073,wd:Q66689073,Q131994322,Q66689073,P749,False
