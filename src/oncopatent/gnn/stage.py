@@ -40,6 +40,9 @@ log = logging.getLogger(__name__)
 SETTINGS = ("existing", "new_citing")
 
 
+FAM_COLUMNS = ["family_id", "priority_date", "earliest_publication_date", "cpc_main"]
+
+
 def _emb(paths, tag: str, ids: np.ndarray) -> tuple[np.ndarray, dict]:
     eids, vecs, meta = load_embeddings(paths, tag)
     return aligned(eids, vecs, ids), meta
@@ -86,7 +89,7 @@ def run(cfg) -> dict:
               lr=float(gc["lr"]), dropout=float(gc.get("dropout", 0.2)),
               isolate_frac=float(gc.get("isolate_fraction", 0.15)), sup_frac=float(gc.get("supervision_fraction", 0.2)))
 
-    fams = read_parquet(paths.families).reset_index(drop=True)
+    fams = read_parquet(paths.families, columns=FAM_COLUMNS).reset_index(drop=True)  # no text: ~20 GB otherwise
     fams["family_id"] = fams.family_id.astype(str)
     cites = read_parquet(paths.family_citations)
     g = build_temporal_graph(fams, cites, T, recent_years=H)

@@ -31,40 +31,53 @@ def proxy_nodes(g: TemporalGraph, pub: np.ndarray, years: float, max_n: int | No
 
 @torch.no_grad()
 def link_demand(model: LinkModel, g: TemporalGraph, emb: np.ndarray, proxies: np.ndarray,
-                candidates: np.ndarray, chunk_rows: int = 64, aggregation: str = "odds") -> np.ndarray:
+                candidates: np.ndarray, max_pairs: int = 400_000, aggregation: str = "odds") -> np.ndarray:
     """Expected-citation score per candidate v, summed over proxies u.
 
     `odds` (default): sum_u exp(logit(u, v)). A link model trained against sampled negatives learns
     logit ~ log p(u->v) / q(v|u) + const, so the odds are proportional to the true link rate (q is near
     uniform here) and summing them estimates expected counts. `prob`: sum_u sigmoid(logit). This saturates
-    and over-weights topic compatibility relative to popularity."""
+    and over-weights topic compatibility relative to popularity.
+    Pairs are decoded `max_pairs` at a time (the decoder input is ~1.5 KB per pair) and the candidate
+    axis is split when one proxy alone exceeds that."""
     h_c = embed_nodes(model, g, emb)                 # candidates: full training graph
     h_p = embed_nodes(model, g, emb, isolated=True)  # proxies: as brand-new nodes
     h = torch.cat([h_c, h_p])                                     # isolated copy of node i at row g.n + i
     out = np.zeros(len(candidates))
-    cand_t = torch.from_numpy(candidates)
-    for i in range(0, len(proxies), chunk_rows):
-        pu = proxies[i:i + chunk_rows]
-        uu = np.repeat(g.n + pu, len(candidates))
-        vv = np.tile(candidates, len(pu))
-        dt = torch.from_numpy(((np.repeat(g.prio_year[pu], len(candidates)) - g.prio_year[vv]) / 10.0)
-                              .astype(np.float32))
-        logit = model.decode(h, torch.from_numpy(uu), cand_t.repeat(len(pu)), dt)
-        p = (torch.exp(logit.clamp(-30, 30)) if aggregation == "odds" else torch.sigmoid(logit)).numpy()
-        valid = g.prio[vv] < np.repeat(g.prio[pu], len(candidates))
-        out += (p * valid).reshape(len(pu), len(candidates)).sum(axis=0)
+    c_step = min(len(candidates), max_pairs) or 1
+    rows = max(1, max_pairs // c_step)
+    for c0 in range(0, len(candidates), c_step):
+        cs = candidates[c0:c0 + c_step]
+        cand_t = torch.from_numpy(cs)
+        for i in range(0, len(proxies), rows):
+            pu = proxies[i:i + rows]
+            uu = np.repeat(g.n + pu, len(cs))
+            vv = np.tile(cs, len(pu))
+            dt = torch.from_numpy(((np.repeat(g.prio_year[pu], len(cs)) - g.prio_year[vv]) / 10.0)
+                                  .astype(np.float32))
+            logit = model.decode(h, torch.from_numpy(uu), cand_t.repeat(len(pu)), dt)
+            p = (torch.exp(logit.clamp(-30, 30)) if aggregation == "odds" else torch.sigmoid(logit)).numpy()
+            valid = g.prio[vv] < np.repeat(g.prio[pu], len(cs))
+            out[c0:c0 + len(cs)] += (p * valid).reshape(len(pu), len(cs)).sum(axis=0)
     return out
 
 
 def embedding_knn_demand(emb: np.ndarray, g: TemporalGraph, proxies: np.ndarray, candidates: np.ndarray,
-                         k: int = 50) -> np.ndarray:
-    """6a-only forecast: how many proxies have v among their top-k earlier-priority cosine neighbours."""
-    sim = emb[proxies] @ emb[candidates].T
-    sim[g.prio[candidates][None, :] >= g.prio[proxies][:, None]] = -np.inf
+                         k: int = 50, max_cells: int = 50_000_000) -> np.ndarray:
+    """6a-only forecast: how many proxies have v among their top-k earlier-priority cosine neighbours.
+    Proxies are processed in blocks of ~`max_cells` similarity entries (exact, per-proxy independent)."""
+    ce, cp = emb[candidates], g.prio[candidates]
     k = min(k, len(candidates))
-    top = np.argpartition(-sim, k - 1, axis=1)[:, :k]
-    ok = np.take_along_axis(sim, top, axis=1) > -np.inf
-    return np.bincount(top[ok].ravel(), minlength=len(candidates)).astype(float)
+    out = np.zeros(len(candidates))
+    step = max(1, max_cells // max(len(candidates), 1))
+    for i in range(0, len(proxies), step):
+        pr = proxies[i:i + step]
+        sim = emb[pr] @ ce.T
+        sim[cp[None, :] >= g.prio[pr][:, None]] = -np.inf
+        top = np.argpartition(-sim, k - 1, axis=1)[:, :k]
+        ok = np.take_along_axis(sim, top, axis=1) > -np.inf
+        out += np.bincount(top[ok].ravel(), minlength=len(candidates))
+    return out
 
 
 def rescale(score: np.ndarray, total: float) -> np.ndarray:

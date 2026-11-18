@@ -71,19 +71,38 @@ def build_temporal_graph(fams: pd.DataFrame, cites: pd.DataFrame, cutoff: pd.Tim
 
 
 # ---------------------------------------------------------------------------- negatives
+def _split_by(keys: np.ndarray, values: np.ndarray):
+    """Yield (key, values[keys == key]) for each unique key in sorted order, values kept in their
+    original order. One stable sort instead of a full comparison per key."""
+    if not len(keys):
+        return
+    uniq, inv = np.unique(keys, return_inverse=True)
+    order = np.argsort(inv, kind="stable")
+    bounds = np.searchsorted(inv[order], np.arange(len(uniq) + 1))
+    for j, k in enumerate(uniq):
+        yield k, values[order[bounds[j]:bounds[j + 1]]]
+
+
 class NegativeSampler:
     """Draw time-plausible negatives among `allowed` nodes: priority earlier than the citing node,
     no citation link with it (per `forbid_keys`), optionally from the same CPC group as the positive."""
 
     def __init__(self, g: TemporalGraph, allowed: np.ndarray, forbid_keys: np.ndarray):
-        self.g, self.forbid = g, forbid_keys
+        self.g = g
+        self.forbid = np.sort(np.asarray(forbid_keys, np.int64))  # sorted once: membership via searchsorted
         self.pools: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         idx = np.flatnonzero(allowed)
         o = idx[np.argsort(g.prio[idx], kind="stable")]
         self.pools[""] = (o, g.prio[o])
-        for grp in np.unique(g.group[idx]):
-            sel = o[g.group[o] == grp]
+        for grp, sel in _split_by(g.group[o], o):
             self.pools["g:" + grp] = (sel, g.prio[sel])
+
+    def _forbidden(self, keys: np.ndarray) -> np.ndarray:
+        f = self.forbid
+        if not len(f):
+            return np.zeros(len(keys), bool)
+        i = np.searchsorted(f, keys)
+        return f[np.minimum(i, len(f) - 1)] == keys
 
     def _draw_from(self, u: np.ndarray, pos: np.ndarray, pool, rng) -> np.ndarray:
         nodes, prios = pool
@@ -95,7 +114,7 @@ class NegativeSampler:
             if not len(todo):
                 break
             cand = nodes[(rng.random(len(todo)) * n_before[todo]).astype(np.int64)]
-            bad = (cand == pos[todo]) | (cand == u[todo]) | np.isin(u[todo] * n + cand, self.forbid)
+            bad = (cand == pos[todo]) | (cand == u[todo]) | self._forbidden(u[todo] * n + cand)
             out[todo[~bad]] = cand[~bad]
             todo = todo[bad]
         return out
@@ -106,8 +125,7 @@ class NegativeSampler:
         if not hard:
             return self._draw_from(u, v, self.pools[""], rng)
         out = np.full(len(u), -1, dtype=np.int64)
-        for grp in np.unique(self.g.group[v]):
-            m = np.flatnonzero(self.g.group[v] == grp)
+        for grp, m in _split_by(self.g.group[v], np.arange(len(v))):
             pool = self.pools.get("g:" + grp)
             if pool is not None:
                 out[m] = self._draw_from(u[m], v[m], pool, rng)
@@ -153,14 +171,23 @@ def undirected_adjacency(n: int, edges: np.ndarray) -> sp.csr_matrix:
     return a
 
 
+PAIR_CHUNK = 500_000  # pairs per block for the pairwise baselines (10M eval pairs x 384 dims would need ~30 GB)
+
+
+def _chunked(fn, u: np.ndarray, v: np.ndarray, chunk: int = PAIR_CHUNK) -> np.ndarray:
+    if len(u) <= chunk:
+        return fn(u, v)
+    return np.concatenate([fn(u[i:i + chunk], v[i:i + chunk]) for i in range(0, len(u), chunk)])
+
+
 def common_neighbours(a: sp.csr_matrix, u: np.ndarray, v: np.ndarray) -> np.ndarray:
-    return np.asarray(a[u].multiply(a[v]).sum(axis=1)).ravel()
+    return _chunked(lambda uu, vv: np.asarray(a[uu].multiply(a[vv]).sum(axis=1)).ravel(), u, v)
 
 
 def adamic_adar(a: sp.csr_matrix, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     deg = np.asarray(a.sum(axis=1)).ravel()
     w = np.where(deg > 1, 1.0 / np.log(np.maximum(deg, 2)), 0.0)
-    return np.asarray(a[u].multiply(a[v]).multiply(w[None, :]).sum(axis=1)).ravel()
+    return _chunked(lambda uu, vv: np.asarray(a[uu].multiply(a[vv]).multiply(w[None, :]).sum(axis=1)).ravel(), u, v)
 
 
 def preferential_attachment(a: sp.csr_matrix, u: np.ndarray, v: np.ndarray) -> np.ndarray:
@@ -170,4 +197,4 @@ def preferential_attachment(a: sp.csr_matrix, u: np.ndarray, v: np.ndarray) -> n
 
 
 def cosine(x: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
-    return np.einsum("ij,ij->i", x[u], x[v])
+    return _chunked(lambda uu, vv: np.einsum("ij,ij->i", x[uu], x[vv]), u, v)

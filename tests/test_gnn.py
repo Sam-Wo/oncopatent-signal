@@ -202,3 +202,32 @@ def test_stage_contract(tmp_path, world):
             assert r["common_neighbours"]["auc"] == pytest.approx(0.5)
     assert "recommend_gpu" in m["verdict_6b_vs_6a"]
     assert p.report("07_gnn.md").exists()
+
+
+@pytest.mark.parametrize("max_pairs", [7, 50, 10**9])  # 7 < candidates: splits the candidate axis too
+def test_forecast_chunking_is_exact(world, max_pairs):
+    """Chunked link demand / kNN demand equal the one-shot computation (memory fix for 387k families)."""
+    fams, cites, emb = world
+    g = build_temporal_graph(fams, cites, T)
+    m, _ = train_link_model(g, emb, use_graph=True, hidden=8, num_layers=1, epochs=3, lr=0.01, seed=0)
+    pub = fams.earliest_publication_date.to_numpy().astype("datetime64[ns]")
+    prox, cand = fc.proxy_nodes(g, pub, 2), np.flatnonzero(g.known)
+    full = fc.link_demand(m, g, emb, prox, cand, max_pairs=len(prox) * len(cand))
+    np.testing.assert_allclose(fc.link_demand(m, g, emb, prox, cand, max_pairs=max_pairs), full, rtol=1e-5)
+    knn_full = fc.embedding_knn_demand(emb, g, prox, cand, k=5, max_cells=len(prox) * len(cand))
+    np.testing.assert_array_equal(fc.embedding_knn_demand(emb, g, prox, cand, k=5, max_cells=max_pairs), knn_full)
+
+
+def test_pair_heuristics_chunking_is_exact(world, monkeypatch):
+    from oncopatent.gnn import graph as gr
+
+    fams, cites, emb = world
+    g = build_temporal_graph(fams, cites, T)
+    a = gr.undirected_adjacency(g.n, g.train)
+    u, v = g.test["new_citing"]
+    full = [f(a, u, v) for f in (gr.common_neighbours, gr.adamic_adar)] + [gr.cosine(emb, u, v)]
+    monkeypatch.setattr(gr, "PAIR_CHUNK", 3)
+    monkeypatch.setattr(gr._chunked, "__defaults__", (3,))
+    chunked = [f(a, u, v) for f in (gr.common_neighbours, gr.adamic_adar)] + [gr.cosine(emb, u, v)]
+    for x, y in zip(full, chunked, strict=True):
+        np.testing.assert_allclose(y, x, rtol=1e-6)
