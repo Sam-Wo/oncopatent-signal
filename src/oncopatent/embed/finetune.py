@@ -17,21 +17,38 @@ log = logging.getLogger(__name__)
 
 
 def no_duplicate_batches(examples: list[tuple], batch_size: int, seed: int) -> list[list[int]]:
-    """Shuffle, then greedily fill batches so no family id appears twice within a batch."""
+    """Shuffle, then greedily fill batches so no family id appears twice within a batch.
+
+    Same result as repeated passes over the shuffled list (pass k fills batch k with every remaining
+    example that still fits), computed in one pass: each example goes to the earliest batch that is
+    not full and shares no id with it. Full batches are skipped with a path-compressed pointer, so the
+    work is ~linear (plus one step per batch that already holds one of the example's ids)."""
     rng = np.random.default_rng(seed)
-    pending = list(rng.permutation(len(examples)))
     batches: list[list[int]] = []
-    while pending:
-        batch, seen, rest = [], set(), []
-        for i in pending:
-            ids = {x for x in examples[i] if x is not None}
-            if len(batch) < batch_size and not (ids & seen):
-                batch.append(i)
-                seen |= ids
-            else:
-                rest.append(i)
-        batches.append(batch)
-        pending = rest
+    batch_ids: list[set] = []
+    skip: list[int] = [0]  # skip[k] == k: batch k open (k == len(batches): the next new batch)
+
+    def first_open(k: int) -> int:
+        root = k
+        while skip[root] != root:
+            root = skip[root]
+        while skip[k] != root:  # path compression
+            skip[k], k = root, skip[k]
+        return root
+
+    for i in rng.permutation(len(examples)):
+        ids = {x for x in examples[i] if x is not None}
+        k = first_open(0)
+        while k < len(batches) and not ids.isdisjoint(batch_ids[k]):
+            k = first_open(k + 1)
+        if k == len(batches):
+            batches.append([])
+            batch_ids.append(set())
+            skip.append(len(skip))
+        batches[k].append(int(i))
+        batch_ids[k] |= ids
+        if len(batches[k]) >= batch_size:
+            skip[k] = k + 1
     return batches
 
 

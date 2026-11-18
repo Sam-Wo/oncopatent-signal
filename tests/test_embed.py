@@ -160,6 +160,35 @@ def test_no_duplicate_batches():
         assert len(ids) == len(set(ids))
 
 
+
+def _reference_batches(examples, batch_size, seed):
+    """The original multi-pass planner (O(n^2 / batch)), kept as the specification."""
+    rng = np.random.default_rng(seed)
+    pending, batches = list(rng.permutation(len(examples))), []
+    while pending:
+        batch, seen, rest = [], set(), []
+        for i in pending:
+            ids = {x for x in examples[i] if x is not None}
+            if len(batch) < batch_size and not (ids & seen):
+                batch.append(int(i))
+                seen |= ids
+            else:
+                rest.append(i)
+        batches.append(batch)
+        pending = rest
+    return batches
+
+
+@pytest.mark.parametrize("seed", [0, 1, 2])
+def test_no_duplicate_batches_matches_multipass(seed):
+    rng = np.random.default_rng(seed)
+    fam = [f"F{i}" for i in range(300)]
+    hub = rng.zipf(1.6, size=(2000, 3)) % len(fam)  # heavy-tailed: some families appear in many pairs
+    ex = [(fam[a], fam[b], fam[c] if c % 5 else None) for a, b, c in hub]
+    for bs in (1, 7, 32):
+        assert no_duplicate_batches(ex, bs, seed) == _reference_batches(ex, bs, seed)
+
+
 def test_build_texts_handles_nulls():
     df = pd.DataFrame({"title": ["T.", None], "abstract": ["Abs", None]})
     assert build_texts(df, ["title", "abstract"]) == ["T. Abs", "(no text)"]
