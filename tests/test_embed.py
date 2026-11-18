@@ -250,3 +250,26 @@ def test_store_rejects_mismatch(tmp_path):
     cfg = load_config(overrides={"project.dataset": "toystore", "paths.artifacts_root": str(tmp_path)}, use_env=False)
     with pytest.raises(ValueError):
         save_embeddings(cfg.paths, "base", ["a", "b"], np.zeros((3, 4)), {})
+
+
+@pytest.mark.parametrize("workers", [1, 3])
+def test_chunked_evaluation_matches_full_matrix(workers):
+    """Chunked (and, on POSIX, forked) scoring must give exactly the full-matrix metrics and top-k."""
+    import scipy.sparse as sp
+
+    rng = np.random.default_rng(0)
+    n, nq = 60, 17
+    fams = pd.DataFrame({"family_id": [f"F{i}" for i in range(n)],
+                         "priority_date": pd.Timestamp("2000-01-01") + pd.to_timedelta(rng.permutation(n), unit="D")})
+    queries = list(fams.sort_values("priority_date").family_id.iloc[-nq:])
+    rel = {q: list(rng.choice(fams.family_id, 4, replace=False)) for q in queries}
+    ev = embed_stage._Evaluator(fams, queries, rel, [1, 5, 10])
+    vecs = rng.normal(size=(n, 8))
+    full_m, full_top = ev(vecs[ev.q_idx] @ vecs.T)
+    m, top = ev.dense(vecs)
+    assert m == full_m and (top == full_top).all()
+    X = sp.random(n, 30, density=0.3, format="csr", random_state=1)
+    Xq, Xt = X[ev.q_idx], X.T.tocsr()
+    full_m, full_top = ev((Xq @ Xt).toarray())
+    m, top = ev.chunked(lambda s, e: (Xq[s:e] @ Xt).toarray(), chunk=4, workers=workers)
+    assert m == full_m and (top == full_top).all()

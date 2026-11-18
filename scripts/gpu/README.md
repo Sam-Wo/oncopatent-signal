@@ -124,3 +124,13 @@ rsync -avz gpu:~/oncopatent/reports/$DS/              "./reports/$DS/"
 
 The downstream stages (devmodel, landscape, export) then run on CPU as usual and pick the tags up through
 `oncopatent.embed.store` (`resolve_tag`, `leakage_safe_tag`).
+
+## Unattended run with automatic teardown (vast.ai)
+
+Used for the real embed run on 2026-11-17 (1x A100 80GB, 4.3 h, $3.82; see `docs/spend_log.csv`).
+
+1. On the box: copy `box_run_embed_real.sh` and `box_failsafe.sh` to `/workspace/oncopatent`, start both in tmux.
+2. On the PC (with a `Host gpu` entry in `~/.ssh/config`): `bash scripts/gpu/collect_and_destroy.sh`. It polls
+   `embed_status.txt` every 10 min, copies the output tarball to `artifacts/real/gpu_outputs/`, checks the
+   sha256 and the expected folders, and only then destroys the instance. On a failed run or copy it only stops it.
+3. If the PC watcher is gone, `box_failsafe.sh` stops the instance 90 min after the run ends (storage stays billed).

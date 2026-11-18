@@ -28,7 +28,11 @@ def relevant_ranks(scores: np.ndarray, relevant: list[np.ndarray]) -> list[np.nd
 
 def retrieval_metrics(scores: np.ndarray, relevant: list[np.ndarray], ks: list[int]) -> dict:
     """Mean recall@k (|relevant in top-k| / |relevant|) and MRR (1 / rank of first relevant)."""
-    ranks = relevant_ranks(scores, relevant)
+    return metrics_from_ranks(relevant_ranks(scores, relevant), ks)
+
+
+def metrics_from_ranks(ranks: list[np.ndarray], ks: list[int]) -> dict:
+    """`retrieval_metrics` from per-query relevant ranks (lets callers score queries in chunks)."""
     keep = [r for r in ranks if len(r)]
     out: dict = {f"recall@{k}": float(np.mean([(r <= k).mean() for r in keep])) for k in ks}
     out["mrr"] = float(np.mean([1.0 / r.min() for r in keep]))

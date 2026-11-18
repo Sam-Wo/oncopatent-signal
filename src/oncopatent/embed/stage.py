@@ -12,6 +12,8 @@
 from __future__ import annotations
 
 import logging
+import multiprocessing as mp
+import os
 import time
 
 import numpy as np
@@ -19,7 +21,13 @@ import pandas as pd
 
 from oncopatent.embed.encoders import encode, load_sentence_model, quiet_hf, setup_torch, tfidf_vectors
 from oncopatent.embed.finetune import finetune
-from oncopatent.embed.retrieval import masked_scores, retrieval_metrics, topk_indices
+from oncopatent.embed.retrieval import (
+    masked_scores,
+    metrics_from_ranks,
+    relevant_ranks,
+    retrieval_metrics,
+    topk_indices,
+)
 from oncopatent.embed.split import (
     assert_no_leakage,
     build_texts,
@@ -60,8 +68,40 @@ class _Evaluator:
         scores = masked_scores(sim, self.q_idx, self.prio)
         return retrieval_metrics(scores, self.rel, self.ks), topk_indices(scores, k_top)
 
+    def _eval_chunk(self, sim: np.ndarray, s: int, e: int, k_top: int):
+        scores = masked_scores(sim, self.q_idx[s:e], self.prio)
+        return relevant_ranks(scores, self.rel[s:e]), topk_indices(scores, k_top)
+
+    def chunked(self, sim_fn, k_top: int = 10, chunk: int = 256, workers: int = 1) -> tuple[dict, np.ndarray]:
+        """Score the queries `chunk` at a time; `sim_fn(s, e)` returns the [e - s, n_families] similarities.
+        Never materialises the full [n_queries, n_families] matrix (21.6k x 387k on real data = 67 GB).
+        workers > 1 forks processes (POSIX only; for single-threaded work such as sparse TF-IDF products)."""
+        n = len(self.q_idx)
+        bounds = [(s, min(s + chunk, n)) for s in range(0, n, chunk)]
+        if workers > 1 and len(bounds) > 1 and "fork" in mp.get_all_start_methods():
+            _FORK_STATE["args"] = (self, sim_fn, k_top)
+            try:
+                with mp.get_context("fork").Pool(min(workers, len(bounds))) as pool:
+                    parts = pool.map(_chunk_worker, bounds)
+            finally:
+                _FORK_STATE.clear()
+        else:
+            parts = [self._eval_chunk(sim_fn(s, e), s, e, k_top) for s, e in bounds]
+        ranks = [r for p in parts for r in p[0]]
+        return metrics_from_ranks(ranks, self.ks), np.concatenate([p[1] for p in parts])
+
     def dense(self, vecs: np.ndarray, k_top: int = 10):
-        return self(vecs[self.q_idx] @ vecs.T, k_top)
+        q = vecs[self.q_idx]
+        return self.chunked(lambda s, e: q[s:e] @ vecs.T, k_top)
+
+
+_FORK_STATE: dict = {}
+
+
+def _chunk_worker(bounds):
+    ev, sim_fn, k_top = _FORK_STATE["args"]
+    s, e = bounds
+    return ev._eval_chunk(sim_fn(s, e), s, e, k_top)
 
 
 def neighbour_truth_agreement(fams: pd.DataFrame, truth: pd.DataFrame, q_idx: np.ndarray, top: np.ndarray) -> dict:
@@ -145,7 +185,9 @@ def run(cfg) -> dict:
 
     t = time.time()
     X = tfidf_vectors(texts)
-    baselines["tfidf"], tops["tfidf"] = ev((X[ev.q_idx] @ X.T).toarray())
+    Xq, Xt = X[ev.q_idx], X.T.tocsr()
+    baselines["tfidf"], tops["tfidf"] = ev.chunked(lambda s, e: (Xq[s:e] @ Xt).toarray(),
+                                                   workers=int(ec.get("eval_workers") or min(32, os.cpu_count() or 1)))
     timings["tfidf"] = time.time() - t
     log.info("tfidf: %s", baselines["tfidf"])
 

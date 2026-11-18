@@ -45,3 +45,4 @@ date,item,category,estimated_gb,billed_gb,usd
 2026-11-15,"extraction full (real): 10000 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 19980 in + 41989026 cache-read + 7204176 cache-write + 4882798 out tokens; API-equivalent 3.7638 USD (notional)",llm,,,0.0000
 2026-11-15,"extraction full (real): 6840 calls (Claude subscription via claude -p), claude-haiku-5-5, prompt v1; 13664 in + 28716210 cache-read + 4933992 cache-write + 3346275 out tokens; API-equivalent 2.5784 USD (notional)",llm,,,0.0000
 2026-11-16,uspto_reassignments (OCE 2016 release) (sandbox free tier; list-price equivalent $0.01),bigquery,1.66,1.66,0.00
+2026-11-17,"GPU embed (real): vast.ai 1x A100 80GB PCIe on-demand $0.883/h, 19:49-00:09 UTC = 4.32 h (incl. ~20 min lost to the dense-eval OOM bug; storage negligible, instance destroyed)",gpu,,,3.82
