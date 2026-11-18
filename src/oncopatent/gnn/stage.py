@@ -289,7 +289,7 @@ def _verdict(results: dict, fmetrics: dict, gnn_key: str, feat_tag: str, margin:
                        "delta_spearman": fmetrics[gnn_key]["spearman"] - f_other[best_f],
                        "delta_spearman_vs_6a_twin": fmetrics[gnn_key]["spearman"] - fmetrics[twin]["spearman"]}
     out["adds_value_over_6a"] = bool(all(v["delta_auc_vs_6a"] >= margin for v in out["settings"].values()))
-    out["forecast_beats_simple"] = bool(out["forecast"]["delta_spearman"] > 0)
+    out["forecast_beats_simple"] = bool(out["forecast"]["delta_spearman"] > 0)  # any gain; the report applies a margin
     # full-batch GraphSAGE cost is ~linear in edges; a GPU only pays off once a CPU fit takes many minutes
     out["gnn_fit_seconds_cpu"] = round(gnn_fit_s, 1)
     out["graph_size"] = {"nodes": n_nodes, "train_edges": n_edges}
@@ -315,30 +315,50 @@ def _report(cfg, paths, m: dict, by_decile: pd.DataFrame, ks: list[int], leaky_r
              for k, v in sorted(fm.items(), key=lambda kv: -kv[1]["spearman"])]
     v = m["verdict_6b_vs_6a"]
     vs = v["settings"]
-    va, vf = v["adds_value_over_6a"], v["forecast_beats_simple"]
+    va = v["adds_value_over_6a"]
+    fmargin = float(cfg["gnn"].get("forecast_margin_spearman", 0.02))
+    d_f = v["forecast"]["delta_spearman"]
+    vf = d_f >= fmargin
+    if vf:
+        f_line = f"- **Forecast: the GraphSAGE forecast beats every simpler forecast** (Δ Spearman {d_f:+.3f} ≥ {fmargin})."
+    elif d_f > 0:
+        f_line = (f"- **Forecast: no meaningful gain.** The GraphSAGE forecast is ahead of `{v['forecast']['best_other']}` "
+                  f"by only Δ Spearman {d_f:+.3f} (< {fmargin}); treat the two as equivalent.")
+    else:
+        f_line = (f"- **Forecast: the GraphSAGE forecast does *not* beat `{v['forecast']['best_other']}`** "
+                  f"(Δ Spearman {d_f:+.3f}). Use the simple one for ranking families by future citations.")
+    if va:
+        rec_text = ("**Recommendation:** keep 6b. Its link-prediction lift over the fine-tuned embeddings clears the margin"
+                    + (", and its forecast is the best ranking." if vf else "; for the forecast a simpler model is as good."))
+    elif vf:
+        rec_text = ("**Recommendation:** use 6b for the citation forecast only; for link prediction the leakage-safe "
+                    "fine-tuned cosine is as good.")
+    else:
+        rec_text = ("**Recommendation:** 6b does not earn its place on this data. The citation graph adds nothing "
+                    "measurable over the fine-tuned embeddings: use their cosine for link prediction and the same "
+                    "forecaster without message passing for ranking. Keep 6b as a documented negative result; any "
+                    "further GPU budget is better spent on 6a (the encoder).")
     rec = "\n".join([
         ("- **Link prediction: 6b adds value over 6a.** GraphSAGE beats the best 6a-only method by at least "
          f"{v['margin_auc']} AUC in both settings." if va else
          "- **Link prediction: 6b does not add enough over 6a.** GraphSAGE misses the "
          f"{v['margin_auc']} AUC margin over the best 6a-only method in at least one setting."),
-        (f"- **Forecast: the GraphSAGE forecast beats every simpler forecast** (Δ Spearman {v['forecast']['delta_spearman']:+.3f})."
-         if vf else
-         f"- **Forecast: the GraphSAGE forecast does *not* beat `{v['forecast']['best_other']}`** "
-         f"(Δ Spearman {v['forecast']['delta_spearman']:+.3f}). Use the simple one for ranking families by future "
-         "citations, or blend the two."),
-        (f"- **GPU: not needed.** A GraphSAGE fit takes {v['gnn_fit_seconds_cpu']:.0f}s on CPU "
-         f"({v['graph_size']['nodes']:,} nodes, {v['graph_size']['train_edges']:,} training edges). Full-batch cost is "
-         "roughly linear in edges, so even a 100× larger real graph is minutes on CPU." if not v["needs_gpu"] else
-         f"- **GPU: worth it at this size** (a CPU fit takes {v['gnn_fit_seconds_cpu']:.0f}s)."),
+        f_line,
+        (f"- **GPU: not needed for training.** A GraphSAGE link-model fit takes {v['gnn_fit_seconds_cpu']:.0f}s on CPU "
+         f"({v['graph_size']['nodes']:,} nodes, {v['graph_size']['train_edges']:,} training edges); the whole stage "
+         f"took {m['timings_s']['stage'] / 3600:.1f} h, mostly forecast fitting and scoring." if not v["needs_gpu"] else
+         f"- **GPU: would speed this up** (a CPU fit takes {v['gnn_fit_seconds_cpu']:.0f}s)."),
         "",
-        ("**Recommendation:** spend the GPU budget on 6a (full-size fine-tuning of the best encoder). Run 6b on CPU "
-         "on top of those embeddings. It is cheap, and its value is in the link-prediction lift and the "
-         "graph-aware node representations, not in GPU training." if not v["recommend_gpu"] else
-         "**Recommendation:** include 6b in the GPU run."),
+        rec_text,
     ])
     leak_note = (f"\n`{leaky_ref}` uses the `finetuned` embeddings (trained on all citations, including the test "
                  "period). It is shown only to quantify leakage and is excluded from every comparison.\n") if leaky_ref else ""
     tl = m["timings_s"]
+    cal = m["forecast_backtest"]["graphsage_calibration"]
+    ratio = cal["predicted_total"] / max(cal["realised_total"], 1e-9)
+    top = by_decile.iloc[-1]
+    level_note = (f"it runs high, mostly in the top decile: {top.mean_pred:.1f} predicted vs {top.mean_realised:.1f} realised"
+                  if ratio > 1.05 else "it runs low" if ratio < 0.95 else "the level happens to be close")
     neg = m["negatives_per_positive"]
     fb = m["forecast_backtest"]
 
@@ -380,8 +400,8 @@ by the {m['known_nodes_at_T']:,} families known at T.
 - `embedding_knn_*`: how many proxies have the family among their top-50 cosine neighbours (6a only).
 
 The headline GNN forecast is `{fb['gnn_forecast']}`. Calibration: predicted total {fb['graphsage_calibration']['predicted_total']:.0f}
-vs realised {fb['graphsage_calibration']['realised_total']:.0f}. Citation volume grows over time and the fit assumes
-stationarity, so the level runs low; the ranking is what counts.
+vs realised {fb['graphsage_calibration']['realised_total']:.0f} (ratio {ratio:.2f}). The fit window differs from the test window, so
+the level is not calibrated ({level_note}); the ranking is what counts.
 
 {df_to_markdown(pd.DataFrame(frows))}
 
