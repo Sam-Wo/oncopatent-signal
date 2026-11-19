@@ -283,6 +283,8 @@ landscape:
   cluster_umap: {n_components: 10, n_neighbors: 30, min_dist: 0.0, metric: cosine}  # HDBSCAN runs here
   hdbscan: {min_cluster_size: 40, min_samples: 10}        # synthetic world (a few thousand families)
   hdbscan_real: {min_cluster_size: 200, min_samples: 25}  # real data (~387k families); used instead of `hdbscan`
+  scope_therapeutic_min: 0.5 # cluster scope = share of core members with a target or drug modality
+  scope_mixed_min: 0.2       # below this: non_therapeutic (devices, imaging, food); hidden in the therapeutic view
   n_neighbors: 10            # top-k cosine neighbours per family (full-dimensional embeddings)
   n_representatives: 8       # families closest to the cluster centroid
   emergence_recent_years: 4  # growth measured over the last N complete priority years

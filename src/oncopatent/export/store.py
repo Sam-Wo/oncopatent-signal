@@ -418,6 +418,11 @@ class Store:
             "mean_score": opt_float(st["mean_score"], 4) if st is not None else None,
             "n_adc": int(st["n_adc"]) if st is not None else 0,
             "share_adc": round(float(st["n_adc"]) / max(1, float(st["n"])), 4) if st is not None else 0.0,
+            # therapeutic scope (landscape.scope): therapeutic | mixed | non_therapeutic; None for older exports
+            "scope": str(r["scope"]) if isinstance(r.get("scope"), str) else None,
+            "therapeutic_share": opt_float(r.get("therapeutic_share"), 3),
+            "emergence_rank_therapeutic": opt_int(r.get("emergence_rank_therapeutic")),
+            "size_with_soft": opt_int(r.get("size_with_soft")),
         }
 
     def cluster_labels(self) -> dict[int, str]:

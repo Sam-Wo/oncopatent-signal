@@ -18,6 +18,7 @@ export default function EmergingPage() {
   const em = useAsync(getEmerging, []);
   const { meta } = useMeta();
   const [sort, setSort] = useState<SortKey>("emergence");
+  const [therapeuticOnly, setTherapeuticOnly] = useState(true);
 
   const data = em.data;
   const recentYears = data?.recent_years ?? meta?.emergence_recent_years ?? 4;
@@ -28,12 +29,14 @@ export default function EmergingPage() {
   }, [data, meta]);
   const recentFrom = lastYear !== null ? lastYear - recentYears + 1 : null;
 
+  const hasScope = (data?.clusters ?? []).some((x) => x.scope);
+  const nHidden = (data?.clusters ?? []).filter((x) => x.scope === "non_therapeutic").length;
   const rows = useMemo(() => {
-    const c = [...(data?.clusters ?? [])];
+    const c = (data?.clusters ?? []).filter((x) => !therapeuticOnly || x.scope !== "non_therapeutic");
     const key = (x: Cluster) =>
       sort === "emergence" ? x.emergence_score ?? -1e9 : sort === "forecast" ? x.forecast_citation_score ?? -1e9 : sort === "growth" ? x.growth_rate ?? -1e9 : x.size;
     return c.sort((a, b) => key(b) - key(a));
-  }, [data, sort]);
+  }, [data, sort, therapeuticOnly]);
   const maxEm = Math.max(1e-6, ...rows.map((r) => Math.abs(r.emergence_score ?? 0)));
   const hasForecast = rows.some((r) => r.forecast_citation_score !== null);
 
@@ -48,6 +51,12 @@ export default function EmergingPage() {
             against the {recentYears} years before, weighted by cluster size.
             {data?.gnn_available && " The citation forecast comes from the GNN trained on the citation graph."}
           </p>
+          {hasScope && (
+            <label className="small" style={{ display: "inline-flex", gap: 6, alignItems: "center", cursor: "pointer", marginTop: 6 }}>
+              <input type="checkbox" checked={therapeuticOnly} onChange={(e) => setTherapeuticOnly(e.target.checked)} />
+              Therapeutic clusters only (hides {nHidden} device, imaging, diagnostics and food clusters)
+            </label>
+          )}
         </div>
         <div className="segmented" role="group" aria-label="Sort clusters by">
           {(
@@ -119,6 +128,11 @@ export default function EmergingPage() {
                           <span className="score-dot" style={{ display: "inline-block", background: clusterColor(c.cluster_id), marginRight: 7 }} />
                           {c.label}
                         </Link>
+                        {c.scope && c.scope !== "therapeutic" && (
+                          <span className="chip" style={{ marginLeft: 6 }} title={`${fmtPct(c.therapeutic_share ?? null)} of families have a target or drug modality`}>
+                            {c.scope === "mixed" ? "platform / diagnostic" : "non-therapeutic"}
+                          </span>
+                        )}
                         <div className="chips" style={{ marginTop: 5 }}>
                           {c.top_targets.slice(0, 3).map((t) => (
                             <span key={t.symbol} className="chip">

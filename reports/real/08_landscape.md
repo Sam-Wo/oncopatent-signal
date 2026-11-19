@@ -1,6 +1,6 @@
 # Milestone 8 — Landscape
 
-_Generated 2026-11-19 20:18_
+_Generated 2026-11-19 20:58_
 
 Dataset **real**, as of 2026-11-08: 387,355 families.
 
@@ -16,31 +16,37 @@ UMAP 2D for display; HDBSCAN on a 10D cosine UMAP.
 432 (range 201–4041).
 Top-10 cosine neighbours per family (mean similarity 0.738).
 
+Soft assignment (map and browsing only): 32.5% of families are noise points assigned to the cluster that dominates their top-10 neighbours; 13.9% stay unassigned (no clustered neighbour). Emergence and cluster sizes use core members only.
+
+Scope (share of core members with a target or drug modality): **177 therapeutic** (≥ 50%), **47 mixed** (≥ 20%: delivery platforms, diagnostics), **102 non-therapeutic** (devices, imaging, food extracts, assays).
+
 ## Emergence
 Method `poisson_slope` over complete priority years 2017–2024
 (recent window 2021–2024 vs 2017–2020).
 Publication lag: median 552 days from priority to first publication;
 lag handling `exclude`; excluded incomplete years: [2025, 2026]
-(estimated completeness {2023: 0.9741, 2024: 0.9594, 2025: 0.5507, 2026: 0.1622}). Field growth +0.050/yr (log);
+(estimated completeness {'2023': 0.9741, '2024': 0.9594, '2025': 0.5507, '2026': 0.1622}). Field growth +0.050/yr (log);
 emergence_score = empirical-Bayes-shrunk excess growth over the field (tau² = 0.0107).
 
 Lag check: with the latest calendar years taken at face value (through 2025),
 66% of clusters would show a decline (field +0.000/yr);
 with incomplete years handled, 40% do.
 
-### Top-10 emerging clusters
-| emergence_rank | label | size | n_prev | n_recent | growth_rate | emergence_score | forecast_citation_score |
-|---|---|---|---|---|---|---|---|
-| 1 | Other modalities (lipid, ionizable) | 334 | 23 | 229 | 0.492 | 0.389 | 0.730 |
-| 2 | FAP · radioligand (fap, nuclide) | 253 | 33 | 166 | 0.408 | 0.312 | 0.868 |
-| 3 | TROP2 (ptk7, govitecan) | 319 | 44 | 195 | 0.384 | 0.299 | 0.895 |
-| 4 | Other modalities (electric field, electrode) | 506 | 37 | 385 | 0.353 | 0.285 | 0.592 |
-| 5 | MAPK14 · small molecule (p38, ck2) | 324 | 22 | 108 | 0.369 | 0.265 | 0.750 |
-| 6 | Other modalities (organoid, culture) | 909 | 158 | 548 | 0.301 | 0.242 | 0.600 |
-| 7 | Other modalities (segmentation, brain) | 1032 | 141 | 528 | 0.297 | 0.239 | 0.731 |
-| 8 | PD-1 · small molecule / other (immune checkpoint, combined) | 237 | 33 | 111 | 0.289 | 0.206 | 0.641 |
-| 9 | Other modalities (ultrasonic, image) | 264 | 50 | 126 | 0.280 | 0.203 | 0.653 |
-| 10 | CDH17 · mAb (cdh17, cadm1) | 209 | 25 | 87 | 0.284 | 0.194 | 0.752 |
+### Top-10 emerging clusters (excluding non-therapeutic clusters)
+| emergence_rank | label | size | n_prev | n_recent | growth_rate | emergence_score | forecast_citation_score | scope |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Other modalities (lipid, ionizable) | 334 | 23 | 229 | 0.492 | 0.389 | 0.730 | mixed |
+| 2 | FAP · radioligand (fap, nuclide) | 253 | 33 | 166 | 0.408 | 0.312 | 0.868 | therapeutic |
+| 3 | TROP2 (ptk7, govitecan) | 319 | 44 | 195 | 0.384 | 0.299 | 0.895 | therapeutic |
+| 5 | MAPK14 · small molecule (p38, ck2) | 324 | 22 | 108 | 0.369 | 0.265 | 0.750 | therapeutic |
+| 8 | PD-1 · small molecule / other (immune checkpoint, combined) | 237 | 33 | 111 | 0.289 | 0.206 | 0.641 | therapeutic |
+| 10 | CDH17 · mAb (cdh17, cadm1) | 209 | 25 | 87 | 0.284 | 0.194 | 0.752 | therapeutic |
+| 13 | B7-H3 · mAb (nanobody, b7h7) | 335 | 71 | 195 | 0.249 | 0.183 | 0.885 | therapeutic |
+| 17 | Other modalities (exosome, vesicle) | 1318 | 244 | 669 | 0.224 | 0.170 | 0.651 | mixed |
+| 18 | small molecule (pyrimidine, ring) | 810 | 175 | 513 | 0.226 | 0.170 | 0.776 | therapeutic |
+| 19 | KRAS · small molecule (mutant, therefor) | 1426 | 325 | 960 | 0.219 | 0.166 | 0.962 | therapeutic |
+
+Non-therapeutic clusters that rank in this range and are left out above: #4 Other modalities (electric field, electrode), #6 Other modalities (organoid, culture), #7 Other modalities (segmentation, brain), #9 Other modalities (ultrasonic, image), #11 Other modalities (image, pathological), #12 Other modalities (network, based), #14 Other modalities (image, gastric), #15 Other modalities (management, data), #16 Other modalities (thyroid, nodule).
 
 ### Least emergent
 | emergence_rank | label | size | n_prev | n_recent | growth_rate | emergence_score |
@@ -80,11 +86,13 @@ Annual log growth, second vs first half of the period: {'CDH6': 0.097, 'CLDN18':
 File: `C:\Users\SamWo\Desktop\projects\oncopatent signal\artifacts\real\landscape\europepmc_demo.csv`.
 
 ## Caveats
-- Unclustered families: HDBSCAN leaves 46% of families as noise (no cluster). They are on
-  the map but count towards no cluster's emergence; the cluster view covers the denser part of the field.
+- Unclustered families: HDBSCAN leaves 46% of families as noise. Most get a *soft*
+  cluster from their nearest neighbours for the map and browsing (flagged `cluster_assignment = soft`), but
+  emergence, sizes and labels use core members only, so they describe the denser part of the field.
 - Scope: the oncology filter keeps any family whose text is about cancer, so some clusters are not drug
-  programs (diet and food extracts, surgical and imaging devices, diagnostics). They are labelled
-  "Other modalities (...)" and rank like any other cluster; read them as part of the field, not as pipelines.
+  programs (diet and food extracts, surgical and imaging devices, diagnostics). They are flagged
+  `non_therapeutic` from the share of members with a target or drug modality (a heuristic: a drug platform
+  described without target or modality can land in `mixed` or below), and the top-10 table leaves them out.
 - Clusters can mix several (target, modality) topics; the label names the dominant ones.
 - Growth is measured on priority years and relative to the whole field, so "emergent" means faster
   than oncology filings overall, not merely growing.

@@ -118,6 +118,12 @@ export interface Cluster {
   mean_score: number | null;
   n_adc: number;
   share_adc: number;
+  /** therapeutic | mixed (delivery platforms, diagnostics) | non_therapeutic (devices, imaging, food) */
+  scope?: "therapeutic" | "mixed" | "non_therapeutic" | null;
+  therapeutic_share?: number | null;
+  emergence_rank_therapeutic?: number | null;
+  /** core members plus noise points soft-assigned to this cluster on the map */
+  size_with_soft?: number | null;
 }
 
 export interface Emerging {

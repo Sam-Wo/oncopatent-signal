@@ -62,8 +62,14 @@ def test_landscape_stage_contracts(tmp_path):
     assert out["embeddings"] == "tfidf_svd" and out["topics"].startswith("textmatch")
 
     pts = pd.read_parquet(p.landscape_points)
-    assert list(pts.columns) == ["family_id", "x", "y", "cluster_id"]
+    assert list(pts.columns) == ["family_id", "x", "y", "cluster_id", "cluster_id_core", "cluster_assignment"]
     assert len(pts) == len(fams) and pts["cluster_id"].dtype.kind == "i"
+    # soft assignment: core members keep their cluster, noise points may get one, nothing else changes
+    core = pts["cluster_assignment"] == "core"
+    assert set(pts["cluster_assignment"]) <= {"core", "soft", "noise"}
+    assert (pts.loc[core, "cluster_id"] == pts.loc[core, "cluster_id_core"]).all()
+    assert (pts.loc[~core, "cluster_id_core"] == -1).all()
+    assert ((pts["cluster_assignment"] == "soft") == ((pts["cluster_id"] >= 0) & ~core)).all()
 
     cl = pd.read_parquet(p.clusters)
     for c in ["cluster_id", "label", "size", "top_targets", "top_modalities", "top_assignees",
@@ -71,7 +77,12 @@ def test_landscape_stage_contracts(tmp_path):
               "forecast_citation_score"]:
         assert c in cl.columns, c
     assert len(cl) >= 2 and cl["emergence_rank"].tolist() == sorted(cl["emergence_rank"].tolist())
-    assert cl["size"].sum() == (pts["cluster_id"] >= 0).sum()
+    assert cl["size"].sum() == (pts["cluster_id_core"] >= 0).sum()  # sizes and emergence use core members
+    assert (cl["size_with_soft"] >= cl["size"]).all() and cl["size_with_soft"].sum() == (pts["cluster_id"] >= 0).sum()
+    assert set(cl["scope"]) <= {"therapeutic", "mixed", "non_therapeutic"} and cl["therapeutic_share"].between(0, 1).all()
+    nt = cl["scope"] == "non_therapeutic"
+    assert cl.loc[nt, "emergence_rank_therapeutic"].isna().all()
+    assert sorted(cl.loc[~nt, "emergence_rank_therapeutic"].astype(int)) == list(range(1, int((~nt).sum()) + 1))
     yc = json.loads(cl["yearly_counts"].iloc[0])
     assert all(k.isdigit() for k in yc) and sum(yc.values()) == cl["size"].iloc[0]
     assert cl["label"].is_unique
@@ -95,3 +106,15 @@ def test_landscape_stage_contracts(tmp_path):
     assert m["emergence"]["last_complete_year"] == 2024 and 2025 in m["emergence"]["excluded_incomplete_years"]
     assert (p.reports / "08_landscape.md").exists()
     assert (p.artifacts / "landscape" / "map_clusters.png").exists()
+
+
+def test_soft_assign_votes_by_similarity():
+    from oncopatent.landscape.scope import soft_assign
+
+    ids = ["a", "b", "c", "d", "e"]
+    core = [0, 1, -1, -1, 1]
+    nb = pd.DataFrame({"family_id": ["c", "c", "c", "d", "d"], "neighbor_family_id": ["a", "b", "e", "d", "c"],
+                       "rank": [1, 2, 3, 1, 2], "similarity": [0.9, 0.5, 0.5, 1.0, 0.8]})
+    soft, kind = soft_assign(ids, core, nb)
+    assert soft.tolist() == [0, 1, 1, -1, 1]  # c: cluster 1 (0.5 + 0.5) beats cluster 0 (0.9); d: only noise neighbours
+    assert kind.tolist() == ["core", "core", "soft", "noise", "core"]

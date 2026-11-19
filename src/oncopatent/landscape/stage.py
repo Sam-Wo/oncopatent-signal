@@ -16,7 +16,7 @@ import pandas as pd
 
 from oncopatent.io import df_to_markdown, read_parquet, write_json, write_parquet, write_report
 from oncopatent.landscape import emergence as em
-from oncopatent.landscape import figures
+from oncopatent.landscape import figures, scope
 from oncopatent.landscape.inputs import load_embeddings, load_gnn_forecast, load_topics
 from oncopatent.landscape.labels import LLMLabeler, label_clusters
 from oncopatent.landscape.mapping import build_map, representatives, top_k_neighbors
@@ -108,11 +108,14 @@ def run(cfg) -> dict:
 
     # ---- map, clusters, neighbours
     xy, labels, map_info = build_map(cfg, emb.vectors)
-    points = pd.DataFrame({"family_id": ids, "x": xy[:, 0].astype(float), "y": xy[:, 1].astype(float),
-                           "cluster_id": labels.astype(int)})
-    write_parquet(points, paths.landscape_points)
     nb = top_k_neighbors(emb.vectors, ids, int(lc.get("n_neighbors", 10)))
     write_parquet(nb, paths.neighbors)
+    # noise families -> cluster of their nearest clustered neighbours (map/browsing only; stats use core labels)
+    soft, assignment = scope.soft_assign(ids, labels, nb)
+    points = pd.DataFrame({"family_id": ids, "x": xy[:, 0].astype(float), "y": xy[:, 1].astype(float),
+                           "cluster_id": soft.astype(int), "cluster_id_core": labels.astype(int),
+                           "cluster_assignment": assignment.astype(str)})
+    write_parquet(points, paths.landscape_points)
     reps = representatives(emb.vectors, labels, ids, int(lc.get("n_representatives", 8)))
 
     # ---- labels
@@ -168,6 +171,8 @@ def run(cfg) -> dict:
     cl = cl[contract + extra].sort_values("emergence_rank").reset_index(drop=True)
     cl["cluster_id"] = cl["cluster_id"].astype(int)
     cl["emergence_rank"] = cl["emergence_rank"].astype(int)
+    scope_lo, scope_hi = float(lc.get("scope_mixed_min", 0.2)), float(lc.get("scope_therapeutic_min", 0.5))
+    cl = scope.add_cluster_columns(cl, labels, soft, scope.therapeutic_flags(topics), scope_lo, scope_hi)
     write_parquet(cl, paths.clusters)
 
     # ---- white space
@@ -262,7 +267,8 @@ def run(cfg) -> dict:
         "map": {**map_info, "n_clusters": int(len(cl)), "median_cluster_size": float(cl["size"].median()),
                 "largest_cluster": int(cl["size"].max()), "smallest_cluster": int(cl["size"].min()),
                 "neighbors_k": int(nb.groupby("family_id").size().max()),
-                "neighbor_mean_similarity": float(nb["similarity"].mean())},
+                "neighbor_mean_similarity": float(nb["similarity"].mean()),
+                **scope.scope_info(labels, assignment, cl, scope_lo, scope_hi)},
         "labels": lab_info, "emergence": em_info, "whitespace": {"source": ws_src, **ws_info, "density_weight": float(wc.get("density_weight", 0.0)),
                                                                  "n_rows": int(len(ws))},
         "europepmc_demo": demo, "validation": validation, "figures": figs,
@@ -281,10 +287,35 @@ def _fmt(v, f=".3f"):
     return "n/a" if v is None or (isinstance(v, float) and np.isnan(v)) else format(v, f)
 
 
+def _scope_note(mp: dict) -> str:
+    if "soft_fraction" not in mp:
+        return ""
+    t, c = mp["scope_thresholds"], mp["scope_counts"]
+    return (f"\nSoft assignment (map and browsing only): {mp['soft_fraction']:.1%} of families are noise points assigned to "
+            f"the cluster that dominates their top-{mp['neighbors_k']} neighbours; {mp['unassigned_fraction']:.1%} stay unassigned "
+            f"(no clustered neighbour). Emergence and cluster sizes use core members only.\n\n"
+            f"Scope (share of core members with a target or drug modality): **{c.get('therapeutic', 0)} therapeutic** "
+            f"(≥ {t['therapeutic']:.0%}), **{c.get('mixed', 0)} mixed** (≥ {t['mixed']:.0%}: delivery platforms, "
+            f"diagnostics), **{c.get('non_therapeutic', 0)} non-therapeutic** (devices, imaging, food extracts, assays).\n")
+
+
+def _hidden_note(hidden: pd.DataFrame) -> str:
+    if not len(hidden):
+        return ""
+    items = ", ".join(f"#{int(r.emergence_rank)} {r.label}" for r in hidden.itertuples())
+    return f"\nNon-therapeutic clusters that rank in this range and are left out above: {items}.\n"
+
+
 def _report(cfg, m: dict, cl: pd.DataFrame, ws: pd.DataFrame, demo: dict | None) -> None:
     e, mp, inp, v = m["emergence"], m["map"], m["inputs"], m["validation"]
-    top = cl.head(10)[["emergence_rank", "label", "size", "n_prev", "n_recent", "growth_rate", "emergence_score",
-                       "forecast_citation_score"]].copy()
+    has_scope = "scope" in cl.columns
+    ranked = cl.sort_values("emergence_rank")
+    top_src = ranked[ranked["scope"] != "non_therapeutic"] if has_scope else ranked
+    top_cols = ["emergence_rank", "label", "size", "n_prev", "n_recent", "growth_rate", "emergence_score",
+                "forecast_citation_score"] + (["scope"] if has_scope else [])
+    top = top_src.head(10)[top_cols].copy()
+    hidden = (ranked[(ranked["scope"] == "non_therapeutic") & (ranked["emergence_rank"] <= int(top["emergence_rank"].max()))]
+              if has_scope and len(top) else ranked.head(0))
     bottom = cl.tail(5)[["emergence_rank", "label", "size", "n_prev", "n_recent", "growth_rate", "emergence_score"]]
     wst = ws[ws["modality"].isna()].head(12)[["topic", "n_patents_prev", "n_patents_recent", "n_pubs_prev",
                                               "n_pubs_recent", "patent_growth", "pub_growth", "whitespace_score"]]
@@ -302,7 +333,7 @@ UMAP 2D for display; HDBSCAN on a {mp['cluster_space_dim']}D cosine UMAP.
 **{mp['n_clusters']} clusters**, noise fraction **{mp['noise_fraction']:.1%}**, cluster size median
 {mp['median_cluster_size']:.0f} (range {mp['smallest_cluster']}–{mp['largest_cluster']}).
 Top-{mp['neighbors_k']} cosine neighbours per family (mean similarity {mp['neighbor_mean_similarity']:.3f}).
-
+{_scope_note(mp)}
 ## Emergence
 Method `{e['method']}` over complete priority years {e['analysis_years'][0]}–{e['analysis_years'][1]}
 (recent window {e['recent_window'][0]}–{e['recent_window'][1]} vs {e['previous_window'][0]}–{e['previous_window'][1]}).
@@ -315,9 +346,9 @@ Lag check: with the latest calendar years taken at face value (through {e['naive
 {e['naive_share_clusters_declining']:.0%} of clusters would show a decline (field {e['naive_field_growth']:+.3f}/yr);
 with incomplete years handled, {e['handled_share_clusters_declining']:.0%} do.
 
-### Top-10 emerging clusters
+### Top-10 emerging clusters{' (excluding non-therapeutic clusters)' if has_scope else ''}
 {df_to_markdown(top)}
-
+{_hidden_note(hidden)}
 ### Least emergent
 {df_to_markdown(bottom)}
 """]
@@ -380,11 +411,13 @@ File: `{demo['path']}`.
 - Clusters can mix several (target, modality) topics; validation uses each cluster's dominant true topic.
 """
     else:
-        data_caveats = f"""- Unclustered families: HDBSCAN leaves {m['map']['noise_fraction']:.0%} of families as noise (no cluster). They are on
-  the map but count towards no cluster's emergence; the cluster view covers the denser part of the field.
+        data_caveats = f"""- Unclustered families: HDBSCAN leaves {m['map']['noise_fraction']:.0%} of families as noise. Most get a *soft*
+  cluster from their nearest neighbours for the map and browsing (flagged `cluster_assignment = soft`), but
+  emergence, sizes and labels use core members only, so they describe the denser part of the field.
 - Scope: the oncology filter keeps any family whose text is about cancer, so some clusters are not drug
-  programs (diet and food extracts, surgical and imaging devices, diagnostics). They are labelled
-  "Other modalities (...)" and rank like any other cluster; read them as part of the field, not as pipelines.
+  programs (diet and food extracts, surgical and imaging devices, diagnostics). They are flagged
+  `non_therapeutic` from the share of members with a target or drug modality (a heuristic: a drug platform
+  described without target or modality can land in `mixed` or below), and the top-10 table leaves them out.
 - Clusters can mix several (target, modality) topics; the label names the dominant ones.
 """
     body.append("""## Caveats
