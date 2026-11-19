@@ -45,7 +45,7 @@ def relabel_by_size(labels: np.ndarray) -> np.ndarray:
     return np.array([m.get(int(v), -1) for v in labels], dtype=int)
 
 
-def top_k_neighbors(V: np.ndarray, ids: list[str], k: int = 10, chunk: int = 2048) -> pd.DataFrame:
+def top_k_neighbors(V: np.ndarray, ids: list[str], k: int = 10, chunk: int = 512) -> pd.DataFrame:
     """Top-k cosine neighbours (V must be L2-normalised), self excluded."""
     n = len(V)
     k = int(min(k, n - 1))
@@ -85,7 +85,8 @@ def build_map(cfg, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, dict]:
     seed = cfg.seed
     u2 = cfg.get("landscape.umap", {}) or {}
     uc = cfg.get("landscape.cluster_umap", {}) or {}
-    hd = cfg.get("landscape.hdbscan", {}) or {}
+    hd = (cfg.get("landscape.hdbscan", {}) if cfg.is_synthetic else
+          cfg.get("landscape.hdbscan_real") or cfg.get("landscape.hdbscan", {})) or {}
     log.info("UMAP 2D (display) on %s ...", X.shape)
     xy = umap_embed(X, 2, u2.get("n_neighbors", 30), u2.get("min_dist", 0.1), u2.get("metric", "cosine"), seed,
                     spread=u2.get("spread", 1.0))

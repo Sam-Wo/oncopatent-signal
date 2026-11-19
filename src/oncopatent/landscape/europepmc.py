@@ -154,6 +154,7 @@ def client_from_config(cfg, offline: bool = False, session=None) -> EuropePMCCli
         session=session,
         min_interval_s=e.get("min_interval_s", 0.35),
         max_retries=e.get("max_retries", 4),
+        timeout=float(e.get("timeout_s", 30.0)),
         cancer_terms=e.get("cancer_terms") or DEFAULT_CANCER_TERMS,
         offline=offline,
     )

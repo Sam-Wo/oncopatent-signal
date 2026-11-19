@@ -281,7 +281,8 @@ landscape:
   tfidf_dim: 128
   umap: {n_neighbors: 30, min_dist: 0.5, spread: 2.0, metric: cosine}  # 2D display layout only (looser so near-duplicate texts don't collapse)
   cluster_umap: {n_components: 10, n_neighbors: 30, min_dist: 0.0, metric: cosine}  # HDBSCAN runs here
-  hdbscan: {min_cluster_size: 40, min_samples: 10}
+  hdbscan: {min_cluster_size: 40, min_samples: 10}        # synthetic world (a few thousand families)
+  hdbscan_real: {min_cluster_size: 200, min_samples: 25}  # real data (~387k families); used instead of `hdbscan`
   n_neighbors: 10            # top-k cosine neighbours per family (full-dimensional embeddings)
   n_representatives: 8       # families closest to the cluster centroid
   emergence_recent_years: 4  # growth measured over the last N complete priority years
@@ -306,7 +307,8 @@ landscape:
     europepmc:
       base_url: https://www.ebi.ac.uk/europepmc/webservices/rest/search
       min_interval_s: 0.35   # polite pacing between live requests
-      max_retries: 4
+      max_retries: 6
+      timeout_s: 90          # per request; the hitCount queries can take 20-60 s when the service is busy
       cancer_terms: [cancer, tumor, tumour, carcinoma, neoplasm, oncology, malignancy]
       demo_targets: [TACSTD2, NECTIN4, CLDN18, FOLH1, KRAS, CDH6]
       demo_years: 10
