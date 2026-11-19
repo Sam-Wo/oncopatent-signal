@@ -132,3 +132,19 @@ def test_copy_to_web(tmp_path):
     cfg = mf.make_fixture_env(tmp_path, n=60, **{"export.copy_to_web": True, "export.web_public_dir": str(dst)})
     assert (dst / "meta.json").exists() and len(list((dst / "families").glob("*.json"))) == 60
     assert cfg.paths.web_export.exists()
+
+
+def test_bulk_export_matches_single_family_api(env):
+    """The chunked static export (small chunks here) builds the same page as the per-family API path,
+    including the unlinked-candidate count kept in link_candidate_counts."""
+    from oncopatent.export.store import Store
+
+    store = Store.open(env.paths.duckdb, read_only=True)
+    try:
+        assert store.has("link_candidate_counts")
+        bulk = {f["family_id"]: f for f in store.iter_families(chunk=37)}
+        assert len(bulk) == len(store.summary)
+        for fid in sorted(bulk)[::25]:
+            assert json.loads(json.dumps(bulk[fid], default=str)) == json.loads(json.dumps(store.family(fid), default=str)), fid
+    finally:
+        store.close()

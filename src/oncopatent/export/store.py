@@ -632,7 +632,18 @@ class Store:
             forecast=_first(q("gnn_forecast")),
             n_forward=self._count("family_citations", "cited_family_id", fid),
             n_backward_in=self._count("family_citations", "citing_family_id", fid),
+            n_candidates_below=self._n_below(fid),
         )
+
+    def _n_below(self, fid: str) -> int | None:
+        if not self.has("link_candidate_counts"):
+            return None
+        cur = self.con.cursor()
+        try:
+            r = cur.execute("select n_below from link_candidate_counts where family_id = ?", [fid]).fetchone()
+            return int(r[0]) if r else 0
+        finally:
+            cur.close()
 
     def _count(self, table: str, col: str, fid: str) -> int | None:
         if not self.has(table):
@@ -659,18 +670,11 @@ class Store:
             out.update({("sec", str(r["accession_no"])): r for r in df.to_dict("records")})
         return out
 
-    def iter_families(self) -> Iterator[dict]:
-        """Bulk variant of family() for the static export (one pass per table)."""
-        tables = {}
-        for t in ("families", "labels", "dev_scores", "shap", "links", "link_candidates", "neighbors", "gnn_forecast"):
-            if self.has(t):
-                df = self._df(f"select * from {t}")
-                df["family_id"] = df["family_id"].astype(str)
-                tables[t] = df
-        groups = {t: {k: g for k, g in df.groupby("family_id", sort=False)} for t, df in tables.items()
-                  if t in ("shap", "links", "link_candidates", "neighbors")}
-        singles = {t: df.drop_duplicates("family_id").set_index("family_id", drop=False) for t, df in tables.items()
-                   if t in ("families", "labels", "dev_scores", "gnn_forecast")}
+    FAMILY_TABLES = ("families", "labels", "dev_scores", "shap", "links", "link_candidates", "neighbors", "gnn_forecast")
+
+    def iter_families(self, chunk: int = 20_000) -> Iterator[dict]:
+        """Bulk variant of family() for the static export. Streams family-id ranges (tables are stored sorted by
+        family_id), so memory stays bounded by one chunk instead of whole tables (tens of millions of rows)."""
         records: dict[tuple[str, str], dict] = {}
         if self.has("trials"):
             records.update({("ctgov", str(r["nct_id"])): r for r in self._df("select * from trials").to_dict("records")})
@@ -678,26 +682,43 @@ class Store:
             records.update({("sec", str(r["accession_no"])): r for r in self._df("select * from sec_filings").to_dict("records")})
         fwd = bwd = None
         if self.has("family_citations"):
-            fc = self._df("select citing_family_id, cited_family_id from family_citations")
-            fwd = fc["cited_family_id"].astype(str).value_counts()
-            bwd = fc["citing_family_id"].astype(str).value_counts()
+            fwd = self._df("select cited_family_id::varchar as f, count(*) as n from family_citations group by 1").set_index("f")["n"]
+            bwd = self._df("select citing_family_id::varchar as f, count(*) as n from family_citations group by 1").set_index("f")["n"]
+        below = None
+        if self.has("link_candidate_counts"):
+            below = self._df("select family_id, n_below from link_candidate_counts").set_index("family_id")["n_below"]
 
-        def one(t: str, fid: str):
-            d = singles.get(t)
-            return d.loc[fid].to_dict() if d is not None and fid in d.index else None
+        ids = sorted(self.summary["family_id"].tolist())
+        for i in range(0, len(ids), chunk):
+            part = ids[i:i + chunk]
+            tables = {}
+            for t in self.FAMILY_TABLES:
+                if self.has(t):
+                    df = self._df(f"select * from {t} where family_id >= ? and family_id <= ?", [part[0], part[-1]])
+                    df["family_id"] = df["family_id"].astype(str)
+                    tables[t] = df
+            groups = {t: {k: g for k, g in df.groupby("family_id", sort=False)} for t, df in tables.items()
+                      if t in ("shap", "links", "link_candidates", "neighbors")}
+            singles = {t: df.drop_duplicates("family_id").set_index("family_id", drop=False) for t, df in tables.items()
+                       if t in ("families", "labels", "dev_scores", "gnn_forecast")}
 
-        for fid in self.summary["family_id"]:
-            yield self.assemble_family(
-                base=one("families", fid), label=one("labels", fid), score=one("dev_scores", fid),
-                shap=groups.get("shap", {}).get(fid), links=groups.get("links", {}).get(fid),
-                candidates=groups.get("link_candidates", {}).get(fid), records=records,
-                neighbors=groups.get("neighbors", {}).get(fid), forecast=one("gnn_forecast", fid),
-                n_forward=int(fwd.get(fid, 0)) if fwd is not None else None,
-                n_backward_in=int(bwd.get(fid, 0)) if bwd is not None else None,
-            )
+            def one(t: str, fid: str, singles=singles):
+                d = singles.get(t)
+                return d.loc[fid].to_dict() if d is not None and fid in d.index else None
+
+            for fid in part:
+                yield self.assemble_family(
+                    base=one("families", fid), label=one("labels", fid), score=one("dev_scores", fid),
+                    shap=groups.get("shap", {}).get(fid), links=groups.get("links", {}).get(fid),
+                    candidates=groups.get("link_candidates", {}).get(fid), records=records,
+                    neighbors=groups.get("neighbors", {}).get(fid), forecast=one("gnn_forecast", fid),
+                    n_forward=int(fwd.get(fid, 0)) if fwd is not None else None,
+                    n_backward_in=int(bwd.get(fid, 0)) if bwd is not None else None,
+                    n_candidates_below=int(below.get(fid, 0)) if below is not None else None,
+                )
 
     def assemble_family(self, *, base, label, score, shap, links, candidates, records, neighbors, forecast,
-                        n_forward, n_backward_in) -> dict:
+                        n_forward, n_backward_in, n_candidates_below: int | None = None) -> dict:
         if base is None:
             raise ValueError("family row missing")
         fid = str(base["family_id"])
@@ -816,7 +837,8 @@ class Store:
         below = None
         if candidates is not None and len(candidates):
             c = candidates[[(str(s_), str(r_)) not in linked_keys for s_, r_ in zip(candidates["source"], candidates["record_id"])]]
-            below = {"n": int(len(c)), "top": link_rows(c, 5)}
+            # the export keeps only the top-k unlinked candidates; the full count comes from link_candidate_counts
+            below = {"n": int(n_candidates_below if n_candidates_below is not None else len(c)), "top": link_rows(c, 5)}
 
         nbrs = []
         if neighbors is not None and len(neighbors):

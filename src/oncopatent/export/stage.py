@@ -19,6 +19,7 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -139,6 +140,17 @@ def build_summary(con: duckdb.DuckDBPyConnection, present: set[str]) -> pd.DataF
 # --------------------------------------------------------------------------------------
 
 
+def _limit_duckdb(cfg, con, tmp_dir: Path) -> None:
+    """DuckDB defaults to 80% of RAM; cap it and let large sorts spill to disk instead."""
+    limit = str(cfg.get("export.duckdb_memory_limit", "4GB"))
+    if not re.fullmatch(r"\d+(\.\d+)?\s*(KB|MB|GB|KiB|MiB|GiB)", limit, flags=re.IGNORECASE):
+        raise ValueError(f"export.duckdb_memory_limit must look like '4GB', got {limit!r}")
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    con.execute(f"set memory_limit = '{limit}'")
+    con.execute(f"set temp_directory = {_sql_str(tmp_dir)}")
+    con.execute("set preserve_insertion_order = false")
+
+
 def build_duckdb(cfg, db_path: Path) -> tuple[dict, list[str], list[str]]:
     sources = table_sources(cfg)
     present, missing = [], []
@@ -147,6 +159,9 @@ def build_duckdb(cfg, db_path: Path) -> tuple[dict, list[str], list[str]]:
     if db_path.exists():
         db_path.unlink()
     con = duckdb.connect(str(db_path))
+    _limit_duckdb(cfg, con, db_path.parent / "duckdb_tmp")
+    k_cand = int(cfg.get("export.max_candidates_per_family", 10))
+    links_path = sources["links"][0]
     try:
         for name, (path, required) in sources.items():
             if not path.exists():
@@ -154,7 +169,20 @@ def build_duckdb(cfg, db_path: Path) -> tuple[dict, list[str], list[str]]:
                     raise FileNotFoundError(f"{path} not found - the export needs at least the ingest stage output")
                 missing.append(name)
                 continue
-            con.execute(f"create table {name} as select * from read_parquet({_sql_str(path)})")
+            if name == "link_candidates":
+                # pages show the top few *unlinked* candidates and how many there are; the full table is
+                # tens of millions of rows on real data, so keep the top-k per family plus a count table
+                src = f"read_parquet({_sql_str(path)}) c"
+                if links_path.exists():
+                    src += f" anti join read_parquet({_sql_str(links_path)}) l using (family_id, source, record_id)"
+                con.execute(f"create table link_candidate_counts as select c.family_id, count(*)::integer as n_below "
+                            f"from {src} group by c.family_id order by c.family_id")
+                counts["link_candidate_counts"] = int(con.execute("select count(*) from link_candidate_counts").fetchone()[0])
+                present.append("link_candidate_counts")
+                con.execute(f"create table {name} as select c.* from {src} qualify row_number() over "
+                            f"(partition by c.family_id order by c.confidence desc, c.source, c.record_id) <= {k_cand}")
+            else:
+                con.execute(f"create table {name} as select * from read_parquet({_sql_str(path)})")
             # family-sorted storage keeps per-family lookups cheap (zone maps)
             cols = {r[0] for r in con.execute(f"describe {name}").fetchall()}
             if "family_id" in cols:

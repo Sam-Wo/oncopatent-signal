@@ -17,6 +17,7 @@ web/out/
 *.egg-info/
 data/*/snapshots/
 data/*/*.duckdb
+data/*/duckdb_tmp/
 data/*/*.duckdb.wal
 data/fixture/
 reports/fixture/

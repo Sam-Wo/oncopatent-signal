@@ -324,3 +324,5 @@ web:
 export:
   copy_to_web: false            # true: also copy the static JSON bundle into web/public/data
   web_public_dir: web/public/data
+  duckdb_memory_limit: 4GB      # DuckDB defaults to 80% of RAM; large sorts spill to <data>/duckdb_tmp instead
+  max_candidates_per_family: 10 # unlinked link candidates kept per family (pages show the top 5 + a count)
