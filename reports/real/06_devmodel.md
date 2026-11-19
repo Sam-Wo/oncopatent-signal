@@ -94,7 +94,8 @@ max additivity error 1.6e-05).
 - **Linkability:** a family is positive only if the linking engine ties it to a trial or deal, and the strict
   link rule needs program evidence (usually a matching target). Target-crowding features such as
   `target_prior_families` may therefore partly measure how *linkable* a family is, not only how likely it is
-  to be developed. Not yet quantified; until then, read the score as "likely to show up as a linked program".
+  to be developed. `06b_linkability.md` quantifies this: within linkable families (target or drug code) the
+  model keeps most of its PR-AUC at a higher base rate, so the within-linkable numbers are the honest headline.
 - Extraction fields come from the representative publication's text; 16.2% of
   representative publications postdate t* (see `docs/leakage_audit.md`).
 - Scores for train families are in-sample; only `test` scores are out-of-sample.

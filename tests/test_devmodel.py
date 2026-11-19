@@ -386,3 +386,13 @@ def test_stage_end_to_end_contracts(tmp_path):
     assert (p.artifacts / "devmodel" / "shap_beeswarm.png").exists()
     assert (p.artifacts / "devmodel" / "calibration_test.png").exists()
     assert (tmp_path / "rep" / "unit_dev" / "06_devmodel.md").exists()
+
+
+def test_linkability_subset_metrics():
+    from oncopatent.devmodel.linkability import subset_metrics
+
+    y = np.array([0, 0, 0, 1, 0, 1, 0, 0, 0, 1])
+    r = subset_metrics(y, y.astype(float), baseline=np.full(len(y), np.nan), n_boot=20)
+    assert r["pr_auc"] == 1.0 and r["roc_auc"] == 1.0 and r["lift"] == pytest.approx(1 / 0.3)
+    assert r["baseline_pr_auc"] == pytest.approx(0.3)  # constant baseline = prevalence
+    assert np.isnan(subset_metrics(np.zeros(5), np.arange(5.0))["pr_auc"])  # one class: undefined

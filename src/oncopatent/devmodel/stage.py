@@ -16,7 +16,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from oncopatent.devmodel import plots
+from oncopatent.devmodel import linkability, plots
 from oncopatent.devmodel.features import (
     _embedding_features,
     choose_embedding_tag,
@@ -214,6 +214,7 @@ def run(cfg) -> dict:
     }
     write_json(metrics, art / "metrics.json")
     _report(cfg, paths, metrics, table, mean_abs, importance, leak, rolling, synth, N, T, H)
+    linkability.run(cfg)  # 06b: performance within linkable families (target or drug code)
     return {"test_pr_auc": res[MAIN]["tier_ge1"]["pr_auc"], "test_roc_auc": res[MAIN]["tier_ge1"]["roc_auc"],
             "test_prevalence": res[MAIN]["tier_ge1"]["prevalence"],
             "logreg_pr_auc": res["logreg"]["tier_ge1"]["pr_auc"],
@@ -414,7 +415,8 @@ def _data_caveat(cfg) -> str:
     return ("- **Linkability:** a family is positive only if the linking engine ties it to a trial or deal, and the strict\n"
             "  link rule needs program evidence (usually a matching target). Target-crowding features such as\n"
             "  `target_prior_families` may therefore partly measure how *linkable* a family is, not only how likely it is\n"
-            "  to be developed. Not yet quantified; until then, read the score as \"likely to show up as a linked program\".\n")
+            "  to be developed. `06b_linkability.md` quantifies this: within linkable families (target or drug code) the\n"
+            "  model keeps most of its PR-AUC at a higher base rate, so the within-linkable numbers are the honest headline.\n")
 
 
 def _report(cfg, paths, m, table, mean_abs, importance, leak, rolling, synth, N, T, H) -> None:
