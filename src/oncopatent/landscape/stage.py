@@ -373,12 +373,22 @@ File: `{demo['path']}`.
 """)
     elif demo:
         body.append(f"## Europe PMC live demo\nSkipped: {demo['error']}\n")
-    body.append("""## Caveats
-- Synthetic world: the generator stops at priority year 2024, so all later years are empty; the
+    if cfg.is_synthetic:
+        data_caveats = """- Synthetic world: the generator stops at priority year 2024, so all later years are empty; the
   "naive" row above shows what reading such truncated years at face value does to the ranking — the
   same effect the ~18-month publication lag produces on real data.
 - Clusters can mix several (target, modality) topics; validation uses each cluster's dominant true topic.
-- Growth is measured on priority years and relative to the whole field, so "emergent" means faster
+"""
+    else:
+        data_caveats = f"""- Unclustered families: HDBSCAN leaves {m['map']['noise_fraction']:.0%} of families as noise (no cluster). They are on
+  the map but count towards no cluster's emergence; the cluster view covers the denser part of the field.
+- Scope: the oncology filter keeps any family whose text is about cancer, so some clusters are not drug
+  programs (diet and food extracts, surgical and imaging devices, diagnostics). They are labelled
+  "Other modalities (...)" and rank like any other cluster; read them as part of the field, not as pipelines.
+- Clusters can mix several (target, modality) topics; the label names the dominant ones.
+"""
+    body.append("""## Caveats
+""" + data_caveats + """- Growth is measured on priority years and relative to the whole field, so "emergent" means faster
   than oncology filings overall, not merely growing.
 - White space compares counts, not inventive scope: a thin patent count can mean freedom to operate,
   a scientific dead end, or simply that patents use different vocabulary than papers. Not legal advice.

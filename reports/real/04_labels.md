@@ -79,4 +79,4 @@ labelled under every window. The headline `pos_rate` also moves with cohort comp
 ## Caveats
 - Labels are only as good as the links: missed links become false tier-0s, spurious links false positives.
 - Tier 1 depends on whether the developer is a public SEC filer; private biotechs only show up via trials.
-- Synthetic data validates the pipeline mechanics; absolute rates on real data will differ.
+- Linkability: the strict link rule needs program evidence (a target or drug code), so families without one are almost never positive; see `06b_linkability.md`.

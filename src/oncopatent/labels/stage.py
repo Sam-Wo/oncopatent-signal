@@ -252,10 +252,12 @@ Positive rate: link labels {truth_cmp['pos_rate_link']:.1%} vs truth {truth_cmp[
 (truth tiers 0/1/2 = {tb['tier0']}/{tb['tier1']}/{tb['tier2']}).
 {('**Note:** ' + truth_cmp['note']) if truth_cmp.get('note') else ''}
 """
-    body += """
+    body += f"""
 ## Caveats
 - Labels are only as good as the links: missed links become false tier-0s, spurious links false positives.
 - Tier 1 depends on whether the developer is a public SEC filer; private biotechs only show up via trials.
-- Synthetic data validates the pipeline mechanics; absolute rates on real data will differ.
+{"- Synthetic data validates the pipeline mechanics; absolute rates on real data will differ." if cfg.is_synthetic else
+   "- Linkability: the strict link rule needs program evidence (a target or drug code), so families without one are"
+   " almost never positive; see `06b_linkability.md`."}
 """
     write_report(paths.report("04_labels.md"), "Milestone 4 — Labels", body)
