@@ -254,3 +254,13 @@ def test_existing_table_is_reused_without_query(monkeypatch):
     cfg = load_config(overrides={"ingest.bigquery.requery": True}, use_env=False)
     bq.materialize_or_reuse(cfg)
     assert calls == ["query"]
+
+
+def test_families_skip_google_no_family_placeholder(raw):
+    """family_id -1 is Google Patents' 'no family yet' placeholder; it must not become one giant family."""
+    pubs = flatten_publications(raw, FILT)
+    ghost = pubs[pubs.family_id == "F1"].copy()
+    ghost["family_id"] = "-1"
+    ghost["publication_number"] = ghost["publication_number"] + "-X"
+    fams = build_families(pd.concat([pubs, ghost], ignore_index=True), CFG["ingest"]["english_preference"])
+    assert set(fams.family_id) == {"F1", "F2"}

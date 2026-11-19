@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Iterable
 
@@ -9,6 +10,8 @@ import numpy as np
 import pandas as pd
 
 from oncopatent.ingest.filters import OncologyFilter
+
+log = logging.getLogger(__name__)
 
 CLAIM_SPLIT = re.compile(r"(?:^|\n|\s)(\d{1,3})\s*[.)]\s+(?=[A-Z])")
 DEPENDENT = re.compile(r"\b(?:of|in|to|according to|as claimed in|as defined in|as in)\s+(?:any\s+(?:one\s+)?of\s+)?claims?\s+\d+",
@@ -107,7 +110,15 @@ def _pick_representative(group: pd.DataFrame, preference: Iterable[str]) -> pd.S
 
 
 def build_families(pubs: pd.DataFrame, preference: list[str]) -> pd.DataFrame:
-    """Deduplicate publications to one row per family (only families flagged oncology)."""
+    """Deduplicate publications to one row per family (only families flagged oncology).
+
+    Google Patents uses family_id -1 for publications without a family yet (mostly very recent US
+    publications); grouping them would build one meaningless "family", so they are left out."""
+    no_family = pubs["family_id"].astype(str) == "-1"
+    if no_family.any():
+        log.info("skipping %d publications without a family (family_id -1, %d flagged oncology)",
+                 int(no_family.sum()), int((no_family & pubs["is_oncology"].fillna(False).astype(bool)).sum()))
+        pubs = pubs[~no_family]
     onc_fams = set(pubs.loc[pubs["is_oncology"], "family_id"])
     pubs = pubs[pubs["family_id"].isin(onc_fams)]
     out = []

@@ -82,6 +82,7 @@ def build_summary(con: duckdb.DuckDBPyConnection, present: set[str]) -> pd.DataF
     ).df()
     fam["family_id"] = fam["family_id"].astype(str)
     fam = fam.drop_duplicates("family_id")
+    fam = fam[fam["family_id"] != "-1"]  # Google Patents placeholder for "no family" (older ingests grouped these)
     if fam["priority_year"].isna().any() and "priority_date" in fam:
         fam["priority_year"] = fam["priority_year"].fillna(pd.to_datetime(fam["priority_date"]).dt.year)
 
